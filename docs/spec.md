@@ -86,7 +86,9 @@ The password is prompted in the terminal. The access token and `device_id` are s
 ## URL grabber
 
 - `[features] url_grabber` defaults to false. A room with no saved choice follows that. Toggle URL grabber writes an explicit on or off for the open room. A space cannot be toggled
-- `http://` and `https://` links in `m.text`, `m.emote`, `m.notice`, and edits are appended to `$HOME/NuriNet/NuriMat/<channel>.txt` when that room is grabbing. A URL already in the file is skipped. The directory is mode `0700` and each file is mode `0600`
+- `http://` and `https://` links in `m.text`, `m.emote`, `m.notice`, and edits are appended to `<url grabber path>/<channel>.txt` when that room is grabbing. A URL already in the file is skipped. The directory is mode `0700` and each file is mode `0600`
+- `[paths] url_grabber` is that directory. Empty uses `$HOME/NuriNet/NuriMat`. A leading `~` is the home directory
+- Save message writes the selected message to `<messages path>/<event id>.txt`, replacing a previous save of that event. `[paths] messages` empty uses the URL grabber path. The file is mode `0600` and starts with the sender, room, event id, and time, then the message text
 - The status line adds `url grabber on` for the open room when grabbing is on
 - The quick switcher lists joined chats and omits space names. Channels inside a space stay listed
 

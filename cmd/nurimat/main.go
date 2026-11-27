@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -56,6 +57,18 @@ func run() error {
 	client := matrix.New(db, logger, cfg.Account.DeviceName)
 	client.UseEncryption(cfg.Features.Encryption)
 	client.UseURLGrabber(cfg.Features.URLGrabber)
+	grabDir, err := matrix.ResolveDir(cfg.Paths.URLGrabber)
+	if err != nil {
+		return fmt.Errorf("url grabber path: %w", err)
+	}
+	messageDir := grabDir
+	if strings.TrimSpace(cfg.Paths.Messages) != "" {
+		messageDir, err = matrix.ResolveDir(cfg.Paths.Messages)
+		if err != nil {
+			return fmt.Errorf("message path: %w", err)
+		}
+	}
+	client.UseSaveDirs(grabDir, messageDir)
 	defer client.Stop()
 
 	p := tea.NewProgram(app.New(cfg, theme, client, logger), tea.WithAltScreen())

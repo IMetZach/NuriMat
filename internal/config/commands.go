@@ -32,6 +32,7 @@ var CommandIDs = []string{
 	"close-thread",
 	"upload",
 	"download",
+	"save-message",
 	"setup-recovery",
 	"unlock-recovery",
 	"hide-recovery",

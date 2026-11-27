@@ -49,7 +49,7 @@ func (m Model) allow(id string) bool {
 	case "redact":
 		msg, ok := m.selectedMessage()
 		return connected && ok && matrix.CanRedact(m.power, self, msg.Sender)
-	case "reply", "react", "thread":
+	case "reply", "react", "thread", "save-message":
 		_, ok := m.selectedMessage()
 		return connected && ok
 	case "edit":

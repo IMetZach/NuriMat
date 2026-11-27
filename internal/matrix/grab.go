@@ -88,7 +88,7 @@ func (c *Client) channelLabel(room storage.Room) string {
 }
 
 func (c *Client) appendGrabbed(room storage.Room, label string, urls []string) error {
-	dir, err := GrabDir()
+	dir, err := c.grabDirectory()
 	if err != nil {
 		return err
 	}
@@ -123,6 +123,39 @@ func (c *Client) grabStem(room storage.Room, label, dir string) (string, error) 
 	return stem, nil
 }
 
+// UseSaveDirs sets the URL grabber directory and the saved-message directory.
+// An empty message directory uses the grabber directory. An empty grabber
+// directory uses GrabDir.
+func (c *Client) UseSaveDirs(grab, messages string) {
+	c.mu.Lock()
+	c.grabDir = strings.TrimSpace(grab)
+	c.messageDir = strings.TrimSpace(messages)
+	c.mu.Unlock()
+}
+
+func (c *Client) grabDirectory() (string, error) {
+	c.mu.Lock()
+	dir := c.grabDir
+	c.mu.Unlock()
+	if dir != "" {
+		return dir, nil
+	}
+	return GrabDir()
+}
+
+func (c *Client) messageDirectory() (string, error) {
+	c.mu.Lock()
+	dir := c.messageDir
+	if dir == "" {
+		dir = c.grabDir
+	}
+	c.mu.Unlock()
+	if dir != "" {
+		return dir, nil
+	}
+	return GrabDir()
+}
+
 // GrabDir is $HOME/NuriNet/NuriMat.
 func GrabDir() (string, error) {
 	home, err := os.UserHomeDir()
@@ -130,6 +163,33 @@ func GrabDir() (string, error) {
 		return "", err
 	}
 	return filepath.Join(home, "NuriNet", "NuriMat"), nil
+}
+
+// ResolveDir expands a configured directory. Empty uses GrabDir. A leading
+// ~ is the home directory. A relative path is inside the home directory.
+func ResolveDir(custom string) (string, error) {
+	custom = strings.TrimSpace(custom)
+	if custom == "" {
+		return GrabDir()
+	}
+	if custom == "~" || strings.HasPrefix(custom, "~/") {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		if custom == "~" {
+			return home, nil
+		}
+		return filepath.Clean(filepath.Join(home, custom[2:])), nil
+	}
+	if filepath.IsAbs(custom) {
+		return filepath.Clean(custom), nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Clean(filepath.Join(home, custom)), nil
 }
 
 // ExtractURLs returns http and https URLs in the order they appear.

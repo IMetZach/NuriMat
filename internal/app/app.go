@@ -195,6 +195,7 @@ func New(cfg config.Config, theme ui.Theme, client *matrix.Client, log *slog.Log
 	m.registry.Register(command.Command{ID: "close-thread", Title: "Close thread", Description: "Return to the room", Category: "Messages"})
 	m.registry.Register(command.Command{ID: "upload", Title: "Upload file", Description: "Send a local file", Category: "Messages"})
 	m.registry.Register(command.Command{ID: "download", Title: "Download file", Description: "Save the selected file into the cache", Category: "Messages"})
+	m.registry.Register(command.Command{ID: "save-message", Title: "Save message", Description: "Write the selected message to a text file", Category: "Messages"})
 	m.registry.Register(command.Command{ID: "setup-recovery", Title: "Set up recovery", Description: "Create cross-signing, secret storage, and key backup", Category: "Encryption"})
 	m.registry.Register(command.Command{ID: "unlock-recovery", Title: "Unlock recovery", Description: "Enter a recovery key", Category: "Encryption"})
 	m.registry.Register(command.Command{ID: "hide-recovery", Title: "Hide recovery key", Description: "Remove the recovery key from the status line", Category: "Encryption"})
@@ -748,6 +749,20 @@ func (m Model) runCommand(id string) (tea.Model, tea.Cmd) {
 		return m.openMembers("mutual", "Mutual rooms")
 	case "about":
 		m.overlay = overlayAbout
+		return m, nil
+	case "save-message":
+		msg, ok := m.selectedMessage()
+		m.overlay = overlayNone
+		if !ok {
+			m.status = "no message selected"
+			return m, nil
+		}
+		path, err := m.client.SaveMessage(msg)
+		if err != nil {
+			m.status = err.Error()
+			return m, nil
+		}
+		m.status = "saved " + path
 		return m, nil
 	case "url-grabber":
 		room, ok := m.activeRoom()

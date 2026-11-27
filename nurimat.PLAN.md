@@ -307,7 +307,7 @@ The build order is in [PHASE-5.md](PHASE-5.md).
 - [x] React searches Unicode emoji and image-pack shortcodes
 - [x] Kick, ban, ignore, verify, and mutual rooms search the open room's members
 
-The URL grabber and the quick switcher that skips space names are in the client. `[features] url_grabber` defaults to off. Toggle URL grabber writes `http` and `https` links for that chat to `$HOME/NuriNet/NuriMat/<channel>.txt`. The status line says `url grabber on` when the open chat is grabbing.
+The URL grabber and the quick switcher that skips space names are in the client. `[features] url_grabber` defaults to off. Toggle URL grabber writes `http` and `https` links for that chat to `$HOME/NuriNet/NuriMat/<channel>.txt`. The status line says `url grabber on` when the open chat is grabbing. Save message writes the selected message to `<event id>.txt` in that directory. `[paths] url_grabber` and `[paths] messages` override the two directories. An empty value keeps the default, and an empty messages path follows the grabber path.
 
 ### Phase 6 – Coverage
 
@@ -383,6 +383,10 @@ encryption = true
 typing = true
 receipts = true
 url_grabber = false
+
+[paths]
+url_grabber = ""
+messages = ""
 ```
 
 Shared themes can live in `~/.config/nuri/themes/` and be referenced by any NuriNet app.

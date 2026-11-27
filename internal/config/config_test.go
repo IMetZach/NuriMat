@@ -38,6 +38,9 @@ func TestDefaultsWhenMissing(t *testing.T) {
 	if cfg.Features.URLGrabber {
 		t.Fatal("url grabber defaults on")
 	}
+	if cfg.Paths.URLGrabber != "" || cfg.Paths.Messages != "" {
+		t.Fatalf("paths: %+v", cfg.Paths)
+	}
 	if cfg.Keybindings.Commands["kick"] != "" || cfg.Keybindings.Commands["about"] != "" {
 		t.Fatalf("command chords should start empty: %+v", cfg.Keybindings.Commands)
 	}
@@ -80,6 +83,8 @@ func TestSaveOmitsPassword(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg.UI.ShowMembers = false
+	cfg.Paths.URLGrabber = "~/NuriNet/NuriMat"
+	cfg.Paths.Messages = "/tmp/nurimat-messages"
 	cfg.Keybindings.Commands["kick"] = "ctrl+shift+k"
 	cfg.Keybindings.Commands["close-thread"] = "ctrl+shift+t"
 	if err := cfg.Save(); err != nil {
@@ -99,7 +104,10 @@ func TestSaveOmitsPassword(t *testing.T) {
 	if again.UI.ShowMembers || again.Account.UserID != "@user:example.org" {
 		t.Fatalf("round trip: %+v", again)
 	}
-	if again.Keybindings.Commands["kick"] != "ctrl+shift+k" || again.Keybindings.Commands["close-thread"] != "ctrl+shift+t" || again.Keybindings.Commands["about"] != "" {
+	if again.Keybindings.Commands["kick"] != "ctrl+shift+k" || again.Keybindings.Commands["close-thread"] != "ctrl+shift+t" || again.Keybindings.Commands["about"] != "" || again.Keybindings.Commands["save-message"] != "" {
 		t.Fatalf("command chords: %+v", again.Keybindings.Commands)
+	}
+	if again.Paths.URLGrabber != "~/NuriNet/NuriMat" || again.Paths.Messages != "/tmp/nurimat-messages" {
+		t.Fatalf("paths: %+v", again.Paths)
 	}
 }

@@ -10,3 +10,4 @@
 - Toggle URL grabber saves links from one chat into `$HOME/NuriNet/NuriMat/`. It is off unless that chat or the config turns it on. The status line says when the open chat is grabbing.
 - The quick switcher lists joined chats and skips space names.
 - A code block is drawn as a frame. The language is on the frame when the message names one.
+- Save message writes the selected message to `<event id>.txt` in the URL grabber directory. `[paths]` can change that directory and the grabber directory.

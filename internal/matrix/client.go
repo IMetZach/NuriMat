@@ -59,6 +59,8 @@ type Client struct {
 	events         chan UIEvent
 	encrypt        bool
 	urlGrabDefault bool
+	grabDir        string
+	messageDir     string
 	crypto         *cryptohelper.CryptoHelper
 	verify         *verificationhelper.VerificationHelper
 	sasTxn         string

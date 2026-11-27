@@ -20,6 +20,7 @@ type Config struct {
 	Keybindings Keybindings `koanf:"keybindings"`
 	Account     Account     `koanf:"account"`
 	Features    Features    `koanf:"features"`
+	Paths       Paths       `koanf:"paths"`
 	ConfigDir   string      `koanf:"-"`
 	SharedDir   string      `koanf:"-"`
 	Path        string      `koanf:"-"`
@@ -64,6 +65,13 @@ type Features struct {
 	Typing     bool `koanf:"typing"`
 	Receipts   bool `koanf:"receipts"`
 	URLGrabber bool `koanf:"url_grabber"`
+}
+
+// Paths are directories for files NuriMat writes. Empty uses $HOME/NuriNet/NuriMat.
+// An empty Messages path uses the URL grabber path.
+type Paths struct {
+	URLGrabber string `koanf:"url_grabber"`
+	Messages   string `koanf:"messages"`
 }
 
 // Default returns phase 0 defaults.
@@ -242,8 +250,10 @@ func (c Config) Save() error {
 	b.WriteByte('\n')
 	fmt.Fprintf(&b, "[account]\nhomeserver = %q\nuser_id = %q\ndevice_name = %q\n\n",
 		c.Account.Homeserver, c.Account.UserID, c.Account.DeviceName)
-	fmt.Fprintf(&b, "[features]\nencryption = %t\ntyping = %t\nreceipts = %t\nurl_grabber = %t\n",
+	fmt.Fprintf(&b, "[features]\nencryption = %t\ntyping = %t\nreceipts = %t\nurl_grabber = %t\n\n",
 		c.Features.Encryption, c.Features.Typing, c.Features.Receipts, c.Features.URLGrabber)
+	fmt.Fprintf(&b, "[paths]\nurl_grabber = %q\nmessages = %q\n",
+		c.Paths.URLGrabber, c.Paths.Messages)
 	return os.WriteFile(c.Path, []byte(b.String()), 0o644)
 }
 

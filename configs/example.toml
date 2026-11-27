@@ -68,6 +68,7 @@ sso = ""
 mutual = ""
 report = ""
 "url-grabber" = ""
+"save-message" = ""
 about = ""
 
 [account]
@@ -80,3 +81,8 @@ encryption = true
 typing = true
 receipts = true
 url_grabber = false
+
+[paths]
+# Empty uses $HOME/NuriNet/NuriMat. An empty messages path uses the url grabber path.
+url_grabber = ""
+messages = ""
