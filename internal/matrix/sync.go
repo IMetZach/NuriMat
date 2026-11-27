@@ -106,8 +106,15 @@ func (c *Client) applyAccount(ev *event.Event) {
 	if ev == nil {
 		return
 	}
-	if ev.Type.Type == event.AccountDataIgnoredUserList.Type {
+	switch ev.Type.Type {
+	case event.AccountDataIgnoredUserList.Type:
 		c.applyIgnored(ev)
+		return
+	case event.AccountDataImagePackRooms.Type, event.AccountDataUnstableImagePackRooms.Type:
+		c.applyEmoteRooms(ev)
+		return
+	case accountDataUserEmotes:
+		c.applyUserEmotes(ev)
 		return
 	}
 	if ev.Type.Type != event.AccountDataDirectChats.Type {
@@ -220,6 +227,8 @@ func (c *Client) applyOne(ev *event.Event, userID string, accountData, live bool
 		c.applyPower(ev)
 	case event.StateEncryption.Type:
 		_ = c.db.SetEncrypted(ev.RoomID.String(), true)
+	case event.StateImagePack.Type, event.StateUnstableImagePack.Type:
+		c.applyImagePack(ev)
 	case event.StateHistoryVisibility.Type:
 		if err := ev.Content.ParseRaw(ev.Type); err != nil {
 			return false

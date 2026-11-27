@@ -11,15 +11,20 @@ import (
 
 // Styles are the lipgloss styles for one theme.
 type Styles struct {
-	Header    lipgloss.Style
-	Selected  lipgloss.Style
-	Dim       lipgloss.Style
-	Title     lipgloss.Style
-	Status    lipgloss.Style
-	Overlay   lipgloss.Style
-	OverlayOn lipgloss.Style
-	Mention   lipgloss.Style
+	Header      lipgloss.Style
+	Selected    lipgloss.Style
+	Dim         lipgloss.Style
+	Title       lipgloss.Style
+	Status      lipgloss.Style
+	Overlay     lipgloss.Style
+	OverlayOn   lipgloss.Style
+	Mention     lipgloss.Style
+	EncryptMark lipgloss.Style
+	FavMark     lipgloss.Style
 }
+
+// Diamond is the sidebar mark for an encrypted room and a favourite.
+const Diamond = "◆"
 
 // NewStyles builds styles from a theme.
 func NewStyles(t Theme) Styles {
@@ -42,7 +47,9 @@ func NewStyles(t Theme) Styles {
 		OverlayOn: lipgloss.NewStyle().
 			Foreground(t.Background).
 			Background(t.PaletteSelected),
-		Mention: lipgloss.NewStyle().Foreground(t.Magenta).Bold(true),
+		Mention:     lipgloss.NewStyle().Foreground(t.Magenta).Bold(true),
+		EncryptMark: lipgloss.NewStyle().Foreground(t.Cyan),
+		FavMark:     lipgloss.NewStyle().Foreground(t.Yellow),
 	}
 }
 

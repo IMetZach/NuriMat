@@ -14,16 +14,19 @@ import (
 	"gitlab.com/nurinet/nurimat/internal/storage"
 )
 
+// Favourite reports the m.favourite tag. The sidebar draws it as a diamond.
+func Favourite(room storage.Room) bool {
+	return room.Tag == string(event.RoomTagFavourite)
+}
+
 // DisplayLabel is the sidebar and title text, including tag prefixes.
+// Favourite is not a word here. The view draws that mark itself.
 func DisplayLabel(room storage.Room) string {
 	label := RoomLabel(room)
 	if room.Notice {
 		label = "notice " + label
 	}
-	switch room.Tag {
-	case string(event.RoomTagFavourite):
-		label = "fav " + label
-	case string(event.RoomTagLowPriority):
+	if room.Tag == string(event.RoomTagLowPriority) {
 		label = "low " + label
 	}
 	return label

@@ -438,6 +438,12 @@ func (db *DB) SaveLogin(s Session) error {
 		if _, err := tx.Exec(`DELETE FROM room_tags`); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(`DELETE FROM image_packs`); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM emote_rooms`); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(`DELETE FROM account_data WHERE type = 'nurimat.pickle'`); err != nil {
 			return err
 		}
@@ -581,6 +587,12 @@ func (db *DB) DeleteRoom(id string) error {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM room_tags WHERE room_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM image_packs WHERE room_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM emote_rooms WHERE room_id = ?`, id); err != nil {
 		return err
 	}
 	return tx.Commit()

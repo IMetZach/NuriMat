@@ -184,7 +184,7 @@ The spec marks these optional for every profile, including CLI. A terminal daily
 ### 4.4 Show the event, skip the session
 
 - **VoIP** (`m.call.*`): one status line, “incoming call (unsupported)”. Same treatment NuriX gives Jingle. No WebRTC.
-- **Stickers and image packs:** render the plain-text `body` only. No sticker picker.
+- **Stickers and image packs:** a sticker message renders the plain-text `body` only. There is no sticker picker. Reaction search lists image-pack shortcodes; the picture is not drawn.
 
 ### 4.5 Out of scope
 
@@ -298,6 +298,15 @@ The build order is in [PHASE-4.md](PHASE-4.md).
 - [x] SSO / OIDC login
 - [x] Mutual rooms, content reports, server notices as ordinary rooms
 
+### Phase 5 – About, keys, marks, and pickers
+
+The build order is in [PHASE-5.md](PHASE-5.md).
+- [x] `VERSION`, changelog, and an About overlay
+- [x] Every palette command can be bound under `[keybindings.commands]`
+- [x] Encrypted rooms and favourites use one diamond, cyan and yellow
+- [x] React searches Unicode emoji and image-pack shortcodes
+- [x] Kick, ban, ignore, verify, and mutual rooms search the open room's members
+
 ### Continuous
 - [ ] Record every supported module in `docs/spec.md`
 - [ ] Keep a “Supported spec” section in the README
@@ -397,4 +406,4 @@ Shared themes can live in `~/.config/nuri/themes/` and be referenced by any Nuri
 
 ## Next steps
 
-Phase 4 is in the client. The checklist and `docs/spec.md` list what it speaks. SSO, search, and deleting a device still need a homeserver before they are called done by hand.
+Phase 5 is in the client. The checklist and `docs/spec.md` list what it speaks. SSO, search, deleting a device, image packs, and the member search still need a homeserver before they are called done by hand.

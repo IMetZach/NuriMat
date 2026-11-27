@@ -62,15 +62,19 @@ func (m Model) allow(id string) bool {
 		return connected && m.activeID != ""
 	case "close-thread":
 		return m.threadRoot != ""
-	case "setup-recovery", "unlock-recovery", "verify":
+	case "setup-recovery", "unlock-recovery":
 		return m.client.HasCrypto()
+	case "verify":
+		return m.client.HasCrypto() && m.activeID != ""
 	case "accept-verification":
 		return m.client.HasVerificationRequest()
 	case "sas-match", "sas-differ":
 		return m.client.HasSAS()
 	case "hide-recovery":
 		return m.client.HasRecoveryKey()
-	case "ignore", "report":
+	case "ignore":
+		return connected && m.activeID != ""
+	case "report":
 		_, ok := m.selectedMessage()
 		return connected && ok
 	case "unignore":
@@ -84,7 +88,9 @@ func (m Model) allow(id string) bool {
 	case "sso":
 		return !connected && m.client.HasSSO()
 	case "mutual":
-		return connected
+		return connected && m.activeID != ""
+	case "about":
+		return true
 	default:
 		return true
 	}
@@ -706,6 +712,120 @@ func (m Model) waitSSO(msg ssoStarted) tea.Cmd {
 			return matrix.UIEvent{Kind: matrix.EventError, Err: err}
 		}
 		return matrix.UIEvent{Kind: matrix.EventSynced}
+	}
+}
+
+func (m Model) openEmoji() (tea.Model, tea.Cmd) {
+	if _, ok := m.selectedMessage(); !ok {
+		m.status = "no message selected"
+		m.overlay = overlayNone
+		return m, nil
+	}
+	images, _ := m.client.DB().ListPackImages()
+	enabled, _ := m.client.DB().ListEmoteRooms()
+	choices := matrix.EmojiChoices(images, m.activeID, enabled, "")
+	labels := make([]string, len(choices))
+	ids := make([]string, len(choices))
+	for i, choice := range choices {
+		labels[i] = choice.Label
+		ids[i] = choice.Key
+	}
+	return m.openFind("react", "React", labels, ids)
+}
+
+func (m Model) openMembers(kind, title string) (tea.Model, tea.Cmd) {
+	self := m.client.UserID()
+	var labels, ids []string
+	for _, mem := range m.members {
+		if mem.UserID == "" || mem.UserID == self {
+			continue
+		}
+		label := matrix.SenderLabel(mem.DisplayName, mem.UserID)
+		if label != mem.UserID {
+			label += "  " + mem.UserID
+		}
+		labels = append(labels, label)
+		ids = append(ids, mem.UserID)
+	}
+	return m.openFind(kind, title, labels, ids)
+}
+
+func (m Model) openFind(kind, title string, labels, ids []string) (tea.Model, tea.Cmd) {
+	m.overlay = overlayFind
+	m.findKind = kind
+	m.findTitle = title
+	m.findAll = labels
+	m.findAllIDs = ids
+	m.findIn.SetValue("")
+	m.picked = 0
+	m.applyFind("")
+	return m, m.findIn.Focus()
+}
+
+func (m *Model) applyFind(query string) {
+	query = strings.TrimSpace(query)
+	if query == "" {
+		m.findItems = append([]string(nil), m.findAll...)
+		m.findIDs = append([]string(nil), m.findAllIDs...)
+		return
+	}
+	q := strings.ToLower(query)
+	m.findItems = m.findItems[:0]
+	m.findIDs = m.findIDs[:0]
+	for i, label := range m.findAll {
+		id := ""
+		if i < len(m.findAllIDs) {
+			id = m.findAllIDs[i]
+		}
+		if strings.Contains(strings.ToLower(label), q) || strings.Contains(strings.ToLower(id), q) {
+			m.findItems = append(m.findItems, label)
+			m.findIDs = append(m.findIDs, id)
+		}
+	}
+}
+
+func (m Model) findKey(name string, key tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch name {
+	case "up":
+		m.picked = move(m.picked, -1, len(m.findItems))
+		return m, nil
+	case "down":
+		m.picked = move(m.picked, 1, len(m.findItems))
+		return m, nil
+	case "enter":
+		return m.chooseFind()
+	}
+	var cmd tea.Cmd
+	m.findIn, cmd = m.findIn.Update(key)
+	m.applyFind(m.findIn.Value())
+	if m.picked >= len(m.findItems) {
+		m.picked = 0
+	}
+	return m, cmd
+}
+
+func (m Model) chooseFind() (tea.Model, tea.Cmd) {
+	if m.picked < 0 || m.picked >= len(m.findIDs) {
+		return m, nil
+	}
+	id := m.findIDs[m.picked]
+	switch m.findKind {
+	case "react":
+		m.action = "react"
+		return m.submitAction(id)
+	case "kick", "ban", "mutual":
+		m.action = m.findKind
+		return m.submitAction(id)
+	case "ignore":
+		m, cmd := m.closeOverlay()
+		m.status = "ignoring"
+		return m, tea.Batch(cmd, m.ignoreCmd(id, true))
+	case "verify":
+		m, cmd := m.closeOverlay()
+		m.status = "starting verification"
+		return m, tea.Batch(cmd, m.verifyCmd(id))
+	default:
+		return m.closeOverlay()
 	}
 }
 

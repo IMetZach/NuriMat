@@ -37,17 +37,18 @@ type UIConfig struct {
 
 // Keybindings are the global chords. Values are Bubble Tea key names.
 type Keybindings struct {
-	CommandPalette string `koanf:"command_palette"`
-	QuickSwitcher  string `koanf:"quick_switcher"`
-	ToggleRoomList string `koanf:"toggle_room_list"`
-	ToggleMembers  string `koanf:"toggle_members"`
-	NextRoom       string `koanf:"next_room"`
-	PrevMessage    string `koanf:"prev_message"`
-	NextMessage    string `koanf:"next_message"`
-	Reply          string `koanf:"reply"`
-	React          string `koanf:"react"`
-	Redact         string `koanf:"redact"`
-	Edit           string `koanf:"edit"`
+	CommandPalette string            `koanf:"command_palette"`
+	QuickSwitcher  string            `koanf:"quick_switcher"`
+	ToggleRoomList string            `koanf:"toggle_room_list"`
+	ToggleMembers  string            `koanf:"toggle_members"`
+	NextRoom       string            `koanf:"next_room"`
+	PrevMessage    string            `koanf:"prev_message"`
+	NextMessage    string            `koanf:"next_message"`
+	Reply          string            `koanf:"reply"`
+	React          string            `koanf:"react"`
+	Redact         string            `koanf:"redact"`
+	Edit           string            `koanf:"edit"`
+	Commands       map[string]string `koanf:"commands"`
 }
 
 // Account identifies the homeserver. Password is prompted and stored only as an access token.
@@ -214,6 +215,7 @@ func (c *Config) applyDefaults() {
 	if c.Account.DeviceName == "" {
 		c.Account.DeviceName = "nurimat"
 	}
+	c.ensureCommands()
 }
 
 // Save writes the known fields to config.toml. It never writes a password.
@@ -231,6 +233,12 @@ func (c Config) Save() error {
 	fmt.Fprintf(&b, "[keybindings]\ncommand_palette = %q\nquick_switcher = %q\ntoggle_room_list = %q\ntoggle_members = %q\nnext_room = %q\nprev_message = %q\nnext_message = %q\nreply = %q\nreact = %q\nredact = %q\nedit = %q\n\n",
 		c.Keybindings.CommandPalette, c.Keybindings.QuickSwitcher, c.Keybindings.ToggleRoomList, c.Keybindings.ToggleMembers, c.Keybindings.NextRoom,
 		c.Keybindings.PrevMessage, c.Keybindings.NextMessage, c.Keybindings.Reply, c.Keybindings.React, c.Keybindings.Redact, c.Keybindings.Edit)
+	b.WriteString("[keybindings.commands]\n")
+	commands := c.Keybindings.Commands
+	for _, id := range CommandIDs {
+		fmt.Fprintf(&b, "%q = %q\n", id, commands[id])
+	}
+	b.WriteByte('\n')
 	fmt.Fprintf(&b, "[account]\nhomeserver = %q\nuser_id = %q\ndevice_name = %q\n\n",
 		c.Account.Homeserver, c.Account.UserID, c.Account.DeviceName)
 	fmt.Fprintf(&b, "[features]\nencryption = %t\ntyping = %t\nreceipts = %t\n",

@@ -35,6 +35,9 @@ func TestDefaultsWhenMissing(t *testing.T) {
 	if cfg.Account.DeviceName != "nurimat" {
 		t.Fatalf("device name: %q", cfg.Account.DeviceName)
 	}
+	if cfg.Keybindings.Commands["kick"] != "" || cfg.Keybindings.Commands["about"] != "" {
+		t.Fatalf("command chords should start empty: %+v", cfg.Keybindings.Commands)
+	}
 }
 
 func TestPartialFileKeepsDefaults(t *testing.T) {
@@ -74,6 +77,8 @@ func TestSaveOmitsPassword(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg.UI.ShowMembers = false
+	cfg.Keybindings.Commands["kick"] = "ctrl+shift+k"
+	cfg.Keybindings.Commands["close-thread"] = "ctrl+shift+t"
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
 	}
@@ -90,5 +95,8 @@ func TestSaveOmitsPassword(t *testing.T) {
 	}
 	if again.UI.ShowMembers || again.Account.UserID != "@user:example.org" {
 		t.Fatalf("round trip: %+v", again)
+	}
+	if again.Keybindings.Commands["kick"] != "ctrl+shift+k" || again.Keybindings.Commands["close-thread"] != "ctrl+shift+t" || again.Keybindings.Commands["about"] != "" {
+		t.Fatalf("command chords: %+v", again.Keybindings.Commands)
 	}
 }

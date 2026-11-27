@@ -8,6 +8,7 @@ GO_TAGS := goolm
 
 build:
 	go build -tags $(GO_TAGS) -o bin/$(APP) $(CMD)
+	cp VERSION bin/VERSION
 
 run: build
 	./bin/$(APP)

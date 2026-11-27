@@ -45,14 +45,20 @@ func TestTagSortAndNotice(t *testing.T) {
 	if sidebar.Groups[0].ID != "!fav" || sidebar.Groups[1].ID != "!mid" || sidebar.Groups[2].ID != "!notice" || sidebar.Groups[3].ID != "!low" {
 		t.Fatalf("order: %s %s %s %s", sidebar.Groups[0].ID, sidebar.Groups[1].ID, sidebar.Groups[2].ID, sidebar.Groups[3].ID)
 	}
-	var notice string
+	var notice, fav string
 	for _, line := range sidebar.Lines(nil) {
 		if line.RoomID == "!notice" {
 			notice = line.Text
 		}
+		if line.RoomID == "!fav" {
+			fav = line.Text
+		}
 	}
 	if !strings.Contains(notice, "notice Ops") {
 		t.Fatalf("notice line %q", notice)
+	}
+	if strings.Contains(fav, "fav ") {
+		t.Fatalf("favourite word still on the line: %q", fav)
 	}
 	if len(sidebar.DMs) != 1 || sidebar.DMs[0].ID != "!dm" {
 		t.Fatalf("dm moved: %+v", sidebar.DMs)

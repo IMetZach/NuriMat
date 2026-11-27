@@ -12,11 +12,25 @@ type RoomTag struct {
 	Order  float64
 }
 
+func tableMissing(sq *sql.DB, name string) (bool, error) {
+	var got string
+	err := sq.QueryRow(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`, name).Scan(&got)
+	if err == sql.ErrNoRows {
+		return true, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return false, nil
+}
+
 func ensureLists(sq *sql.DB) error {
-	var name string
-	err := sq.QueryRow(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'ignored'`).Scan(&name)
-	missing := err == sql.ErrNoRows
-	if err != nil && err != sql.ErrNoRows {
+	ignoredMissing, err := tableMissing(sq, "ignored")
+	if err != nil {
+		return err
+	}
+	packsMissing, err := tableMissing(sq, "image_packs")
+	if err != nil {
 		return err
 	}
 	_, err = sq.Exec(`
@@ -28,11 +42,23 @@ CREATE TABLE IF NOT EXISTS room_tags (
   tag TEXT NOT NULL,
   sort_order REAL NOT NULL DEFAULT 0,
   PRIMARY KEY (room_id, tag)
+);
+CREATE TABLE IF NOT EXISTS image_packs (
+  room_id TEXT NOT NULL,
+  state_key TEXT NOT NULL,
+  shortcode TEXT NOT NULL,
+  body TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (room_id, state_key, shortcode)
+);
+CREATE TABLE IF NOT EXISTS emote_rooms (
+  room_id TEXT NOT NULL,
+  state_key TEXT NOT NULL,
+  PRIMARY KEY (room_id, state_key)
 );`)
 	if err != nil {
 		return err
 	}
-	if missing {
+	if ignoredMissing || packsMissing {
 		if _, err := sq.Exec(`UPDATE session SET sync_token = ''`); err != nil {
 			return err
 		}

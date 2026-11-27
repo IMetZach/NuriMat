@@ -39,6 +39,8 @@ const (
 	overlaySwitch
 	overlayPrompt
 	overlayPick
+	overlayAbout
+	overlayFind
 )
 
 type promptKind int
@@ -98,22 +100,29 @@ type Model struct {
 
 	input textinput.Model
 
-	overlay   overlayKind
-	prompt    promptKind
-	promptIn  textinput.Model
-	paletteIn textinput.Model
-	switchIn  textinput.Model
-	commands  []command.Command
-	picked    int
-	switchHit []storage.Room
-	ignored   map[string]bool
-	pickTitle string
-	pickKind  string
-	pickItems []string
-	pickIDs   []string
-	deviceID  string
-	pending   string
-	ssoCancel func()
+	overlay    overlayKind
+	prompt     promptKind
+	promptIn   textinput.Model
+	paletteIn  textinput.Model
+	switchIn   textinput.Model
+	commands   []command.Command
+	picked     int
+	switchHit  []storage.Room
+	ignored    map[string]bool
+	pickTitle  string
+	pickKind   string
+	pickItems  []string
+	pickIDs    []string
+	deviceID   string
+	pending    string
+	ssoCancel  func()
+	findIn     textinput.Model
+	findKind   string
+	findTitle  string
+	findAll    []string
+	findAllIDs []string
+	findItems  []string
+	findIDs    []string
 }
 
 type connectResult struct{ err error }
@@ -140,6 +149,11 @@ func New(cfg config.Config, theme ui.Theme, client *matrix.Client, log *slog.Log
 	prompt.CharLimit = 1024
 	prompt.Width = 48
 
+	find := textinput.New()
+	find.Placeholder = "Filter"
+	find.CharLimit = 200
+	find.Width = 40
+
 	m := Model{
 		cfg:       cfg,
 		theme:     theme,
@@ -153,6 +167,7 @@ func New(cfg config.Config, theme ui.Theme, client *matrix.Client, log *slog.Log
 		paletteIn: palette,
 		switchIn:  switcher,
 		promptIn:  prompt,
+		findIn:    find,
 	}
 	m.registry.Register(command.Command{ID: "login", Title: "Log in", Description: "Homeserver, user id, and password", Category: "Account", Aliases: []string{"login"}})
 	m.registry.Register(command.Command{ID: "join", Title: "Join room", Description: "Join a room id or alias", Category: "Rooms", Aliases: []string{"join"}})
@@ -182,11 +197,11 @@ func New(cfg config.Config, theme ui.Theme, client *matrix.Client, log *slog.Log
 	m.registry.Register(command.Command{ID: "setup-recovery", Title: "Set up recovery", Description: "Create cross-signing, secret storage, and key backup", Category: "Encryption"})
 	m.registry.Register(command.Command{ID: "unlock-recovery", Title: "Unlock recovery", Description: "Enter a recovery key", Category: "Encryption"})
 	m.registry.Register(command.Command{ID: "hide-recovery", Title: "Hide recovery key", Description: "Remove the recovery key from the status line", Category: "Encryption"})
-	m.registry.Register(command.Command{ID: "verify", Title: "Verify user", Description: "Start an emoji SAS verification", Category: "Encryption"})
+	m.registry.Register(command.Command{ID: "verify", Title: "Verify user", Description: "Start an emoji SAS verification with a member", Category: "Encryption"})
 	m.registry.Register(command.Command{ID: "accept-verification", Title: "Accept verification", Description: "Accept an incoming verification request", Category: "Encryption"})
 	m.registry.Register(command.Command{ID: "sas-match", Title: "SAS matches", Description: "Confirm the emoji or decimals match", Category: "Encryption"})
 	m.registry.Register(command.Command{ID: "sas-differ", Title: "SAS differs", Description: "Cancel because the emoji or decimals differ", Category: "Encryption"})
-	m.registry.Register(command.Command{ID: "ignore", Title: "Ignore user", Description: "Hide messages from the selected sender", Category: "Messages"})
+	m.registry.Register(command.Command{ID: "ignore", Title: "Ignore user", Description: "Hide messages from a member of the open room", Category: "Messages"})
 	m.registry.Register(command.Command{ID: "unignore", Title: "Unignore", Description: "Show a person again", Category: "Messages"})
 	m.registry.Register(command.Command{ID: "favourite", Title: "Favourite", Description: "Sort this room to the top of its band", Category: "Rooms"})
 	m.registry.Register(command.Command{ID: "low-priority", Title: "Low priority", Description: "Sort this room to the bottom of its band", Category: "Rooms"})
@@ -196,8 +211,9 @@ func New(cfg config.Config, theme ui.Theme, client *matrix.Client, log *slog.Log
 	m.registry.Register(command.Command{ID: "rename-device", Title: "Rename device", Description: "Rename the selected session", Category: "Account"})
 	m.registry.Register(command.Command{ID: "delete-device", Title: "Delete device", Description: "Delete the selected session", Category: "Account"})
 	m.registry.Register(command.Command{ID: "sso", Title: "Log in with SSO", Description: "Open the homeserver login page", Category: "Account"})
-	m.registry.Register(command.Command{ID: "mutual", Title: "Mutual rooms", Description: "Rooms shared with a user", Category: "Rooms"})
+	m.registry.Register(command.Command{ID: "mutual", Title: "Mutual rooms", Description: "Rooms shared with a member of the open room", Category: "Rooms"})
 	m.registry.Register(command.Command{ID: "report", Title: "Report message", Description: "Report the selected message", Category: "Messages"})
+	m.registry.Register(command.Command{ID: "about", Title: "About", Description: "Name, version, source, and license", Category: "App"})
 	m.reload()
 	return m
 }
@@ -424,10 +440,13 @@ func (m Model) onKey(name string, key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.startEdit()
 	}
 	if matchKey(name, m.cfg.Keybindings.React) {
-		return m.ask(promptTarget, "react", "Emoji")
+		return m.openEmoji()
 	}
 	if matchKey(name, m.cfg.Keybindings.Redact) {
 		return m.redactSelected()
+	}
+	if id, ok := m.boundCommand(name); ok && m.allow(id) {
+		return m.runCommand(id)
 	}
 	if m.focus == focusInput {
 		return m.composerKey(name, key)
@@ -500,6 +519,10 @@ func (m Model) overlayKey(name string, key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.promptKey(name, key)
 	case overlayPick:
 		return m.pickKey(name)
+	case overlayFind:
+		return m.findKey(name, key)
+	case overlayAbout:
+		return m, nil
 	default:
 		return m, nil
 	}
@@ -645,9 +668,9 @@ func (m Model) runCommand(id string) (tea.Model, tea.Cmd) {
 	case "invite":
 		return m.ask(promptTarget, "invite", "User ID")
 	case "kick":
-		return m.ask(promptTarget, "kick", "User ID")
+		return m.openMembers("kick", "Kick")
 	case "ban":
-		return m.ask(promptTarget, "ban", "User ID")
+		return m.openMembers("ban", "Ban")
 	case "knock":
 		return m.ask(promptRoom, "knock", "Room ID or alias")
 	case "create":
@@ -663,7 +686,7 @@ func (m Model) runCommand(id string) (tea.Model, tea.Cmd) {
 	case "edit":
 		return m.startEdit()
 	case "react":
-		return m.ask(promptTarget, "react", "Emoji")
+		return m.openEmoji()
 	case "thread":
 		return m.openThread()
 	case "close-thread":
@@ -679,7 +702,7 @@ func (m Model) runCommand(id string) (tea.Model, tea.Cmd) {
 	case "unlock-recovery":
 		return m.openPrompt(promptRecovery, "Recovery key")
 	case "verify":
-		return m.openPrompt(promptVerify, "User ID")
+		return m.openMembers("verify", "Verify")
 	case "accept-verification":
 		m, cmd := m.closeOverlay()
 		return m, tea.Batch(cmd, m.acceptVerificationCmd())
@@ -695,14 +718,7 @@ func (m Model) runCommand(id string) (tea.Model, tea.Cmd) {
 		m.status = m.client.StatusLine()
 		return m, nil
 	case "ignore":
-		msg, ok := m.selectedMessage()
-		if !ok {
-			return m, nil
-		}
-		user := msg.Sender
-		m, cmd := m.closeOverlay()
-		m.status = "ignoring"
-		return m, tea.Batch(cmd, m.ignoreCmd(user, true))
+		return m.openMembers("ignore", "Ignore")
 	case "unignore":
 		return m.openIgnored()
 	case "favourite":
@@ -727,7 +743,10 @@ func (m Model) runCommand(id string) (tea.Model, tea.Cmd) {
 		m.status = "opening SSO"
 		return m, tea.Batch(cmd, m.ssoCmd())
 	case "mutual":
-		return m.ask(promptTarget, "mutual", "User ID")
+		return m.openMembers("mutual", "Mutual rooms")
+	case "about":
+		m.overlay = overlayAbout
+		return m, nil
 	case "report":
 		return m.ask(promptName, "report", "Reason")
 	case "presence-online", "presence-unavailable", "presence-offline":
@@ -797,6 +816,7 @@ func (m Model) closeOverlay() (Model, tea.Cmd) {
 	m.paletteIn.Blur()
 	m.switchIn.Blur()
 	m.promptIn.Blur()
+	m.findIn.Blur()
 	m.action = ""
 	m.promptIn.EchoMode = textinput.EchoNormal
 	m.promptIn.SetValue("")
@@ -1015,6 +1035,23 @@ func matchKey(name, binding string) bool {
 	return binding != "" && strings.EqualFold(name, binding)
 }
 
+// boundCommand matches a [keybindings.commands] chord. A plain key matches only
+// when the room list is focused, so it does not eat a letter in the composer.
+// A chord that contains "+" matches while typing, the same as reply and react.
+func (m Model) boundCommand(name string) (string, bool) {
+	for _, id := range config.CommandIDs {
+		binding := m.cfg.Keybindings.Commands[id]
+		if !matchKey(name, binding) {
+			continue
+		}
+		if !strings.Contains(binding, "+") && m.focus == focusInput {
+			return "", false
+		}
+		return id, true
+	}
+	return "", false
+}
+
 func move(cur, delta, n int) int {
 	if n <= 0 {
 		return 0
@@ -1113,20 +1150,15 @@ func inner(outer int) int {
 
 func (m Model) leftBody(outerW, outerH int) string {
 	w, h := inner(outerW), inner(outerH)
-	encrypted := map[string]bool{}
+	byID := map[string]storage.Room{}
 	for _, room := range m.rooms {
-		if room.Encrypted {
-			encrypted[room.ID] = true
-		}
+		byID[room.ID] = room
 	}
 	var rows []string
 	selectable := 0
 	cursorRow := 0
 	for _, line := range m.lines {
 		text := line.Text
-		if line.Selectable() && encrypted[line.RoomID] {
-			text = "e2e " + text
-		}
 		badge := false
 		if line.Selectable() {
 			if u, ok := m.unread[line.RoomID]; ok && u.Count > 0 {
@@ -1134,14 +1166,22 @@ func (m Model) leftBody(outerW, outerH int) string {
 				badge = u.Highlight
 			}
 		}
-		text = ui.Fit(text, w)
+		prefix, marks := "", 0
+		if line.Selectable() {
+			prefix, marks = m.markPrefix(byID[line.RoomID])
+		}
+		remain := w - marks
+		if remain < 1 {
+			remain = 1
+		}
+		text = ui.Fit(text, remain)
 		switch line.Kind {
 		case matrix.LineHeader:
-			rows = append(rows, m.styles.Header.Render(text))
+			rows = append(rows, m.styles.Header.Render(ui.Fit(line.Text, w)))
 		case matrix.LineGap:
 			rows = append(rows, ui.Fit("", w))
 		case matrix.LineDim:
-			rows = append(rows, m.styles.Dim.Render(text))
+			rows = append(rows, m.styles.Dim.Render(ui.Fit(line.Text, w)))
 		default:
 			if line.Selectable() && selectable == m.cursor {
 				text = m.styles.Selected.Render(text)
@@ -1154,7 +1194,7 @@ func (m Model) leftBody(outerW, outerH int) string {
 			if line.Selectable() {
 				selectable++
 			}
-			rows = append(rows, text)
+			rows = append(rows, prefix+text)
 		}
 	}
 	if h > 0 && len(rows) > h {
@@ -1188,11 +1228,7 @@ func (m Model) rightBody(outerW, outerH int) string {
 
 func (m Model) centerBody(outerW, outerH int) string {
 	w, h := inner(outerW), inner(outerH)
-	title := "not connected"
-	if m.activeID != "" {
-		title = m.roomTitle()
-	}
-	rows := []string{m.styles.Title.Render(ui.Fit(title, w))}
+	rows := []string{m.roomHeading(w)}
 	typing := m.typingText()
 	reserved := 2
 	if typing != "" {
@@ -1246,23 +1282,43 @@ func (m Model) centerBody(outerW, outerH int) string {
 	return ui.Lines(rows, w, h)
 }
 
-func (m Model) roomTitle() string {
-	for _, room := range m.rooms {
-		if room.ID == m.activeID {
-			label := matrix.DisplayLabel(room)
-			if m.successor != "" {
-				label += " · upgraded"
-			}
-			if room.Encrypted {
-				label += " · encrypted"
-			}
-			if m.threadRoot != "" {
-				label += " · thread"
-			}
-			return label
+func (m Model) roomHeading(width int) string {
+	if m.activeID == "" {
+		return m.styles.Title.Render(ui.Fit("not connected", width))
+	}
+	var room storage.Room
+	label := m.activeID
+	for _, candidate := range m.rooms {
+		if candidate.ID == m.activeID {
+			room = candidate
+			label = matrix.DisplayLabel(room)
+			break
 		}
 	}
-	return m.activeID
+	if m.successor != "" {
+		label += " · upgraded"
+	}
+	if m.threadRoot != "" {
+		label += " · thread"
+	}
+	prefix, marks := m.markPrefix(room)
+	remain := width - marks
+	if remain < 1 {
+		remain = 1
+	}
+	return prefix + m.styles.Title.Render(ui.Fit(label, remain))
+}
+
+func (m Model) markPrefix(room storage.Room) (string, int) {
+	var parts []string
+	if room.Encrypted {
+		parts = append(parts, m.styles.EncryptMark.Render(ui.Diamond)+" ")
+	}
+	if matrix.Favourite(room) {
+		parts = append(parts, m.styles.FavMark.Render(ui.Diamond)+" ")
+	}
+	prefix := strings.Join(parts, "")
+	return prefix, lipgloss.Width(prefix)
 }
 
 func (m Model) messageLines() []string {
@@ -1340,6 +1396,10 @@ func (m Model) overlayView() string {
 		return m.promptBox()
 	case overlayPick:
 		return m.pickBox()
+	case overlayAbout:
+		return m.aboutBox()
+	case overlayFind:
+		return m.listBox(m.findTitle, m.findIn, m.findItems, m.picked)
 	default:
 		return ""
 	}
@@ -1366,11 +1426,25 @@ func (m Model) helpBox() string {
 		formatKeyLine(k.React, "react to the selected message"),
 		formatKeyLine(k.Redact, "redact the selected message"),
 		formatKeyLine("enter", "open a room, or send"),
+	}
+	for _, id := range config.CommandIDs {
+		chord := k.Commands[id]
+		if chord == "" {
+			continue
+		}
+		title := id
+		if cmd, ok := m.registry.Get(id); ok && cmd.Title != "" {
+			title = cmd.Title
+		}
+		lines = append(lines, formatKeyLine(chord, title))
+	}
+	lines = append(lines,
 		"",
-		"e2e marks an encrypted room. Recovery and SAS live in the palette.",
+		"A cyan diamond marks an encrypted room. A yellow diamond marks a favourite.",
+		"Recovery and SAS live in the palette.",
 		"",
 		"Esc closes this overlay.",
-	}
+	)
 	return m.styles.Overlay.Width(52).Render(strings.Join(lines, "\n"))
 }
 
@@ -1380,6 +1454,16 @@ func (m Model) promptBox() string {
 	in.Width = 46
 	body := title + "\n\n" + in.View() + "\n\nEnter to continue · Esc to cancel"
 	return m.styles.Overlay.Width(52).Render(body)
+}
+
+func (m Model) aboutBox() string {
+	lines := []string{
+		"NuriMat",
+		Version(),
+		"https://gitlab.com/nurinet/nurimat",
+		"GPL-3.0-or-later",
+	}
+	return m.styles.Overlay.Render(strings.Join(lines, "\n"))
 }
 
 func (m Model) listBox(title string, input textinput.Model, items []string, picked int) string {
