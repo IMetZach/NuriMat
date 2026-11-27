@@ -73,12 +73,42 @@ type Receipt struct {
 
 // Message is one stored timeline event.
 type Message struct {
+	RoomID     string
+	EventID    string
+	Sender     string
+	Body       string
+	MsgType    string
+	Timestamp  int64
+	ReplyTo    string
+	ThreadRoot string
+	Formatted  string
+	URL        string
+	LocalPath  string
+	Mention    bool
+}
+
+// Edit is the latest m.replace for one target event.
+type Edit struct {
 	RoomID    string
-	EventID   string
-	Sender    string
+	TargetID  string
 	Body      string
-	MsgType   string
+	Formatted string
 	Timestamp int64
+}
+
+// Reaction is one m.annotation.
+type Reaction struct {
+	RoomID   string
+	EventID  string
+	TargetID string
+	Sender   string
+	Key      string
+}
+
+// Unread is the badge for one room.
+type Unread struct {
+	Count     int
+	Highlight bool
 }
 
 // DB is the nurimat state file. The file mode is 0600.
@@ -165,6 +195,12 @@ CREATE TABLE IF NOT EXISTS messages (
   body TEXT NOT NULL,
   msgtype TEXT NOT NULL,
   timestamp INTEGER NOT NULL,
+  reply_to TEXT NOT NULL DEFAULT '',
+  thread_root TEXT NOT NULL DEFAULT '',
+  formatted TEXT NOT NULL DEFAULT '',
+  url TEXT NOT NULL DEFAULT '',
+  local_path TEXT NOT NULL DEFAULT '',
+  mention INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (room_id, event_id)
 );
 
@@ -196,6 +232,9 @@ CREATE TABLE IF NOT EXISTS space_children (
 	if err := ensureRoomState(sq); err != nil {
 		return err
 	}
+	if err := ensureMessageState(sq); err != nil {
+		return err
+	}
 	_, err = sq.Exec(`
 CREATE TABLE IF NOT EXISTS presence (
   user_id TEXT PRIMARY KEY,
@@ -220,6 +259,27 @@ CREATE TABLE IF NOT EXISTS power (
 CREATE TABLE IF NOT EXISTS account_data (
   type TEXT PRIMARY KEY,
   json TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS edits (
+  room_id TEXT NOT NULL,
+  target_id TEXT NOT NULL,
+  body TEXT NOT NULL,
+  formatted TEXT NOT NULL DEFAULT '',
+  timestamp INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (room_id, target_id)
+);
+CREATE TABLE IF NOT EXISTS reactions (
+  room_id TEXT NOT NULL,
+  event_id TEXT NOT NULL,
+  target_id TEXT NOT NULL,
+  sender TEXT NOT NULL,
+  key TEXT NOT NULL,
+  PRIMARY KEY (room_id, event_id)
+);
+CREATE TABLE IF NOT EXISTS unread (
+  room_id TEXT PRIMARY KEY,
+  count INTEGER NOT NULL DEFAULT 0,
+  highlight INTEGER NOT NULL DEFAULT 0
 );`)
 	return err
 }
@@ -234,6 +294,37 @@ func ensureRoomState(sq *sql.DB) error {
 	reset := false
 	for _, col := range cols {
 		ok, err := columnExists(sq, col.table, col.name)
+		if err != nil {
+			return err
+		}
+		if ok {
+			continue
+		}
+		if _, err := sq.Exec(col.ddl); err != nil {
+			return err
+		}
+		reset = true
+	}
+	if reset {
+		if _, err := sq.Exec(`UPDATE session SET sync_token = ''`); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func ensureMessageState(sq *sql.DB) error {
+	cols := []struct{ name, ddl string }{
+		{"reply_to", `ALTER TABLE messages ADD COLUMN reply_to TEXT NOT NULL DEFAULT ''`},
+		{"thread_root", `ALTER TABLE messages ADD COLUMN thread_root TEXT NOT NULL DEFAULT ''`},
+		{"formatted", `ALTER TABLE messages ADD COLUMN formatted TEXT NOT NULL DEFAULT ''`},
+		{"url", `ALTER TABLE messages ADD COLUMN url TEXT NOT NULL DEFAULT ''`},
+		{"local_path", `ALTER TABLE messages ADD COLUMN local_path TEXT NOT NULL DEFAULT ''`},
+		{"mention", `ALTER TABLE messages ADD COLUMN mention INTEGER NOT NULL DEFAULT 0`},
+	}
+	reset := false
+	for _, col := range cols {
+		ok, err := columnExists(sq, "messages", col.name)
 		if err != nil {
 			return err
 		}
@@ -322,6 +413,15 @@ func (db *DB) SaveLogin(s Session) error {
 			return err
 		}
 		if _, err := tx.Exec(`DELETE FROM power`); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM edits`); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM reactions`); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM unread`); err != nil {
 			return err
 		}
 		syncToken, filterID = "", ""
@@ -446,6 +546,15 @@ func (db *DB) DeleteRoom(id string) error {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM power WHERE room_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM edits WHERE room_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM reactions WHERE room_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM unread WHERE room_id = ?`, id); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -582,9 +691,30 @@ func (db *DB) UpsertMessage(m Message) error {
 	if _, err := tx.Exec(`INSERT INTO rooms (id, name, last_activity, direct) VALUES (?, ?, 0, 0) ON CONFLICT(id) DO NOTHING`, m.RoomID, m.RoomID); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`INSERT INTO messages (room_id, event_id, sender, body, msgtype, timestamp) VALUES (?, ?, ?, ?, ?, ?)
-		ON CONFLICT(room_id, event_id) DO UPDATE SET sender = excluded.sender, body = excluded.body, msgtype = excluded.msgtype, timestamp = excluded.timestamp`,
-		m.RoomID, m.EventID, m.Sender, m.Body, m.MsgType, m.Timestamp); err != nil {
+	mention := 0
+	if m.Mention {
+		mention = 1
+	}
+	if _, err := tx.Exec(`INSERT INTO messages (room_id, event_id, sender, body, msgtype, timestamp, reply_to, thread_root, formatted, url, local_path, mention)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(room_id, event_id) DO UPDATE SET
+		  sender = excluded.sender,
+		  body = excluded.body,
+		  msgtype = excluded.msgtype,
+		  timestamp = excluded.timestamp,
+		  reply_to = excluded.reply_to,
+		  thread_root = excluded.thread_root,
+		  formatted = excluded.formatted,
+		  url = excluded.url,
+		  local_path = CASE WHEN excluded.local_path != '' THEN excluded.local_path ELSE messages.local_path END,
+		  mention = excluded.mention`,
+		m.RoomID, m.EventID, m.Sender, m.Body, m.MsgType, m.Timestamp, m.ReplyTo, m.ThreadRoot, m.Formatted, m.URL, m.LocalPath, mention); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE messages SET body = (SELECT body FROM edits WHERE room_id = ? AND target_id = ?),
+		formatted = (SELECT formatted FROM edits WHERE room_id = ? AND target_id = ?)
+		WHERE room_id = ? AND event_id = ? AND EXISTS (SELECT 1 FROM edits WHERE room_id = ? AND target_id = ?)`,
+		m.RoomID, m.EventID, m.RoomID, m.EventID, m.RoomID, m.EventID, m.RoomID, m.EventID); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`UPDATE rooms SET last_activity = ? WHERE id = ? AND last_activity <= ?`, m.Timestamp, m.RoomID, m.Timestamp); err != nil {
@@ -595,7 +725,7 @@ func (db *DB) UpsertMessage(m Message) error {
 
 // ListMessages returns the stored timeline for a room, oldest first.
 func (db *DB) ListMessages(roomID string) ([]Message, error) {
-	rows, err := db.sql.Query(`SELECT room_id, event_id, sender, body, msgtype, timestamp FROM messages
+	rows, err := db.sql.Query(`SELECT room_id, event_id, sender, body, msgtype, timestamp, reply_to, thread_root, formatted, url, local_path, mention FROM messages
 		WHERE room_id = ? ORDER BY timestamp ASC, event_id ASC`, roomID)
 	if err != nil {
 		return nil, err
@@ -604,9 +734,11 @@ func (db *DB) ListMessages(roomID string) ([]Message, error) {
 	var out []Message
 	for rows.Next() {
 		var m Message
-		if err := rows.Scan(&m.RoomID, &m.EventID, &m.Sender, &m.Body, &m.MsgType, &m.Timestamp); err != nil {
+		var mention int
+		if err := rows.Scan(&m.RoomID, &m.EventID, &m.Sender, &m.Body, &m.MsgType, &m.Timestamp, &m.ReplyTo, &m.ThreadRoot, &m.Formatted, &m.URL, &m.LocalPath, &mention); err != nil {
 			return nil, err
 		}
+		m.Mention = mention != 0
 		out = append(out, m)
 	}
 	return out, rows.Err()

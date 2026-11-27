@@ -67,21 +67,26 @@ type Model struct {
 	status string
 	focus  focus
 
-	rooms     []storage.Room
-	lines     []matrix.Line
-	folded    map[string]bool
-	cursor    int
-	activeID  string
-	messages  []storage.Message
-	members   []storage.Member
-	receipts  []storage.Receipt
-	power     storage.Power
-	msgIndex  int
-	typingOn  bool
-	readSent  string
-	successor string
-	selected  string
-	action    string
+	rooms      []storage.Room
+	lines      []matrix.Line
+	folded     map[string]bool
+	cursor     int
+	activeID   string
+	messages   []storage.Message
+	members    []storage.Member
+	receipts   []storage.Receipt
+	power      storage.Power
+	msgIndex   int
+	typingOn   bool
+	readSent   string
+	successor  string
+	selected   string
+	action     string
+	replyTo    string
+	editOf     string
+	threadRoot string
+	unread     map[string]storage.Unread
+	reactions  []storage.Reaction
 
 	input textinput.Model
 
@@ -151,6 +156,13 @@ func New(cfg config.Config, theme ui.Theme, client *matrix.Client, log *slog.Log
 	m.registry.Register(command.Command{ID: "presence-online", Title: "Online", Description: "Set presence to online", Category: "Presence"})
 	m.registry.Register(command.Command{ID: "presence-unavailable", Title: "Unavailable", Description: "Set presence to unavailable", Category: "Presence"})
 	m.registry.Register(command.Command{ID: "presence-offline", Title: "Offline", Description: "Set presence to offline", Category: "Presence"})
+	m.registry.Register(command.Command{ID: "reply", Title: "Reply", Description: "Quote the selected message", Category: "Messages"})
+	m.registry.Register(command.Command{ID: "edit", Title: "Edit", Description: "Replace the selected message", Category: "Messages"})
+	m.registry.Register(command.Command{ID: "react", Title: "React", Description: "Toggle a reaction on the selected message", Category: "Messages"})
+	m.registry.Register(command.Command{ID: "thread", Title: "Open thread", Description: "Show the thread on the selected message", Category: "Messages"})
+	m.registry.Register(command.Command{ID: "close-thread", Title: "Close thread", Description: "Return to the room", Category: "Messages"})
+	m.registry.Register(command.Command{ID: "upload", Title: "Upload file", Description: "Send a local file", Category: "Messages"})
+	m.registry.Register(command.Command{ID: "download", Title: "Download file", Description: "Save the selected file into the cache", Category: "Messages"})
 	m.reload()
 	return m
 }
@@ -203,10 +215,10 @@ func (m Model) joinCmd(room string) tea.Cmd {
 
 type joined struct{ id string }
 
-func (m Model) sendCmd(body string) tea.Cmd {
+func (m Model) sendCmd(body string, rel matrix.Relation) tea.Cmd {
 	room := m.activeID
 	return func() tea.Msg {
-		if err := m.client.Send(m.client.Context(), room, body); err != nil {
+		if err := m.client.SendRelation(m.client.Context(), room, body, rel); err != nil {
 			return matrix.UIEvent{Kind: matrix.EventError, Err: err}
 		}
 		return matrix.UIEvent{Kind: matrix.EventSynced}
@@ -308,6 +320,12 @@ func (m Model) onKey(name string, key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if name == "ctrl+c" {
 		return m, tea.Quit
 	}
+	if matchKey(name, m.cfg.Keybindings.PrevMessage) {
+		return m.moveMessage(-1), nil
+	}
+	if matchKey(name, m.cfg.Keybindings.NextMessage) {
+		return m.moveMessage(1), nil
+	}
 	if matchKey(name, m.cfg.Keybindings.ToggleRoomList) {
 		return m.toggleLeft(), nil
 	}
@@ -325,6 +343,18 @@ func (m Model) onKey(name string, key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	if matchKey(name, m.cfg.Keybindings.NextRoom) {
 		return m.nextRoom()
+	}
+	if matchKey(name, m.cfg.Keybindings.Reply) {
+		return m.startReply()
+	}
+	if matchKey(name, m.cfg.Keybindings.Edit) {
+		return m.startEdit()
+	}
+	if matchKey(name, m.cfg.Keybindings.React) {
+		return m.ask(promptTarget, "react", "Emoji")
+	}
+	if matchKey(name, m.cfg.Keybindings.Redact) {
+		return m.redactSelected()
 	}
 	if m.focus == focusInput {
 		return m.composerKey(name, key)
@@ -360,12 +390,16 @@ func (m Model) composerKey(name string, key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		body := m.input.Value()
 		m.input.SetValue("")
 		room := m.activeID
+		rel := matrix.Relation{ReplyTo: m.replyTo, EditOf: m.editOf, ThreadRoot: m.threadRoot}
+		m.replyTo = ""
+		m.editOf = ""
+		m.input.Placeholder = "message"
 		m.typingOn = false
 		stop := m.typingCmd(room, false)
 		if room == "" || strings.TrimSpace(body) == "" {
 			return m, stop
 		}
-		return m, tea.Batch(m.sendCmd(body), stop)
+		return m, tea.Batch(m.sendCmd(body, rel), stop)
 	case "esc", "tab":
 		room := m.activeID
 		m.typingOn = false
@@ -521,6 +555,22 @@ func (m Model) runCommand(id string) (tea.Model, tea.Cmd) {
 		return m.redactSelected()
 	case "history":
 		return m.fetchHistory()
+	case "reply":
+		return m.startReply()
+	case "edit":
+		return m.startEdit()
+	case "react":
+		return m.ask(promptTarget, "react", "Emoji")
+	case "thread":
+		return m.openThread()
+	case "close-thread":
+		m.threadRoot = ""
+		m.overlay = overlayNone
+		return m, nil
+	case "upload":
+		return m.ask(promptName, "upload", "File path")
+	case "download":
+		return m.downloadSelected()
 	case "presence-online", "presence-unavailable", "presence-offline":
 		presence := strings.TrimPrefix(id, "presence-")
 		m.overlay = overlayNone
@@ -712,10 +762,15 @@ func (m *Model) reload() {
 }
 
 func (m *Model) loadActive(prev string) {
+	m.unread, _ = m.client.DB().ListUnread()
 	if m.activeID != prev {
 		m.readSent = ""
 		m.selected = ""
 		m.typingOn = false
+		m.replyTo = ""
+		m.editOf = ""
+		m.threadRoot = ""
+		m.input.Placeholder = "message"
 	}
 	follow := m.selected == "" || m.activeID != prev
 	if !follow {
@@ -731,6 +786,7 @@ func (m *Model) loadActive(prev string) {
 		m.members = nil
 		m.receipts = nil
 		m.power = storage.Power{}
+		m.reactions = nil
 		m.successor = ""
 		m.selected = ""
 		return
@@ -739,6 +795,7 @@ func (m *Model) loadActive(prev string) {
 	m.members, _ = m.client.Members(m.activeID)
 	m.receipts, _ = m.client.DB().Receipts(m.activeID)
 	m.power, _ = m.client.DB().Power(m.activeID)
+	m.reactions, _ = m.client.DB().Reactions(m.activeID)
 	m.successor = ""
 	for _, room := range m.rooms {
 		if room.ID == m.activeID {
@@ -885,7 +942,15 @@ func (m Model) leftBody(outerW, outerH int) string {
 	selectable := 0
 	cursorRow := 0
 	for _, line := range m.lines {
-		text := ui.Fit(line.Text, w)
+		text := line.Text
+		badge := false
+		if line.Selectable() {
+			if u, ok := m.unread[line.RoomID]; ok && u.Count > 0 {
+				text += " (" + itoa(u.Count) + ")"
+				badge = u.Highlight
+			}
+		}
+		text = ui.Fit(text, w)
 		switch line.Kind {
 		case matrix.LineHeader:
 			rows = append(rows, m.styles.Header.Render(text))
@@ -897,6 +962,8 @@ func (m Model) leftBody(outerW, outerH int) string {
 			if line.Selectable() && selectable == m.cursor {
 				text = m.styles.Selected.Render(text)
 				cursorRow = len(rows)
+			} else if badge {
+				text = m.styles.Mention.Render(text)
 			} else if line.Kind == matrix.LineSpace {
 				text = m.styles.Header.Render(text)
 			}
@@ -999,6 +1066,9 @@ func (m Model) roomTitle() string {
 			if m.successor != "" {
 				label += " · upgraded"
 			}
+			if m.threadRoot != "" {
+				label += " · thread"
+			}
 			return label
 		}
 	}
@@ -1006,12 +1076,17 @@ func (m Model) roomTitle() string {
 }
 
 func (m Model) messageLines() []string {
-	if len(m.messages) == 0 {
+	visible := m.visibleMessages()
+	if len(visible) == 0 {
 		return nil
 	}
 	names := map[string]string{}
+	byID := map[string]storage.Message{}
 	for _, mem := range m.members {
 		names[mem.UserID] = mem.DisplayName
+	}
+	for _, msg := range m.messages {
+		byID[msg.EventID] = msg
 	}
 	readers := map[string][]string{}
 	self := m.client.UserID()
@@ -1021,16 +1096,46 @@ func (m Model) messageLines() []string {
 		}
 		readers[receipt.EventID] = append(readers[receipt.EventID], matrix.SenderLabel(names[receipt.UserID], receipt.UserID))
 	}
-	out := make([]string, len(m.messages))
-	for i, msg := range m.messages {
+	out := make([]string, len(visible))
+	for i, msg := range visible {
 		label := matrix.SenderLabel(names[msg.Sender], msg.Sender)
-		line := label + ": " + msg.Body
-		if m.cfg.UI.MessageStyle {
-			line = matrix.RenderLine(label, msg.Body, msg.MsgType)
+		if msg.Mention {
+			label = m.styles.Mention.Render(label)
 		}
-		out[i] = line + matrix.ReceiptSuffix(readers[msg.EventID])
+		body := matrix.StyledBody(msg.Body, msg.Formatted)
+		if msg.LocalPath != "" {
+			body += " (" + msg.LocalPath + ")"
+		}
+		if msg.ReplyTo != "" {
+			parent := byID[msg.ReplyTo]
+			parentLabel := matrix.SenderLabel(names[parent.Sender], parent.Sender)
+			body = matrix.Quote(parentLabel, parent.Body, body)
+		}
+		line := label + ": " + body
+		if m.cfg.UI.MessageStyle {
+			line = matrix.RenderLine(label, body, msg.MsgType)
+		}
+		if m.threadRoot == "" {
+			n := 0
+			for _, other := range m.messages {
+				if other.ThreadRoot == msg.EventID {
+					n++
+				}
+			}
+			if n > 0 {
+				line += " (" + itoa(n) + " in thread)"
+			}
+		}
+		out[i] = line + matrix.ReactionSuffix(m.reactionCounts(msg.EventID)) + matrix.ReceiptSuffix(readers[msg.EventID])
 	}
 	return out
+}
+
+func itoa(n int) string {
+	if n < 0 {
+		return "0"
+	}
+	return fmt.Sprintf("%d", n)
 }
 
 func (m Model) overlayView() string {
@@ -1062,7 +1167,12 @@ func (m Model) helpBox() string {
 		formatKeyLine(k.NextRoom, "next room"),
 		formatKeyLine("j / k", "move in the room list"),
 		formatKeyLine("space", "fold or unfold the selected space"),
-		formatKeyLine("[ / ]", "select a message"),
+		formatKeyLine(k.PrevMessage+" / "+k.NextMessage, "select a message"),
+		formatKeyLine("[ / ]", "select a message, when the room list is focused"),
+		formatKeyLine(k.Reply, "reply to the selected message"),
+		formatKeyLine(k.Edit, "edit the selected message"),
+		formatKeyLine(k.React, "react to the selected message"),
+		formatKeyLine(k.Redact, "redact the selected message"),
 		formatKeyLine("enter", "open a room, or send"),
 		"",
 		"Esc closes this overlay.",

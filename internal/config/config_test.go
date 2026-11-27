@@ -29,6 +29,9 @@ func TestDefaultsWhenMissing(t *testing.T) {
 	if cfg.Keybindings.QuickSwitcher != "ctrl+k" || cfg.Keybindings.ToggleMembers != "ctrl+shift+b" {
 		t.Fatalf("keys: %+v", cfg.Keybindings)
 	}
+	if cfg.Keybindings.PrevMessage != "ctrl+[" || cfg.Keybindings.NextMessage != "ctrl+]" || cfg.Keybindings.Reply != "ctrl+r" || cfg.Keybindings.Edit != "ctrl+e" || cfg.Keybindings.React != "ctrl+y" || cfg.Keybindings.Redact != "ctrl+x" {
+		t.Fatalf("message keys: %+v", cfg.Keybindings)
+	}
 	if cfg.Account.DeviceName != "nurimat" {
 		t.Fatalf("device name: %q", cfg.Account.DeviceName)
 	}

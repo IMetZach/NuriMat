@@ -42,6 +42,12 @@ type Keybindings struct {
 	ToggleRoomList string `koanf:"toggle_room_list"`
 	ToggleMembers  string `koanf:"toggle_members"`
 	NextRoom       string `koanf:"next_room"`
+	PrevMessage    string `koanf:"prev_message"`
+	NextMessage    string `koanf:"next_message"`
+	Reply          string `koanf:"reply"`
+	React          string `koanf:"react"`
+	Redact         string `koanf:"redact"`
+	Edit           string `koanf:"edit"`
 }
 
 // Account identifies the homeserver. Password is prompted and stored only as an access token.
@@ -75,6 +81,12 @@ func Default() Config {
 			ToggleRoomList: "ctrl+b",
 			ToggleMembers:  "ctrl+shift+b",
 			NextRoom:       "ctrl+n",
+			PrevMessage:    "ctrl+[",
+			NextMessage:    "ctrl+]",
+			Reply:          "ctrl+r",
+			React:          "ctrl+y",
+			Redact:         "ctrl+x",
+			Edit:           "ctrl+e",
 		},
 		Account: Account{DeviceName: "nurimat"},
 		Features: Features{
@@ -181,6 +193,24 @@ func (c *Config) applyDefaults() {
 	if c.Keybindings.NextRoom == "" {
 		c.Keybindings.NextRoom = "ctrl+n"
 	}
+	if c.Keybindings.PrevMessage == "" {
+		c.Keybindings.PrevMessage = "ctrl+["
+	}
+	if c.Keybindings.NextMessage == "" {
+		c.Keybindings.NextMessage = "ctrl+]"
+	}
+	if c.Keybindings.Reply == "" {
+		c.Keybindings.Reply = "ctrl+r"
+	}
+	if c.Keybindings.React == "" {
+		c.Keybindings.React = "ctrl+y"
+	}
+	if c.Keybindings.Redact == "" {
+		c.Keybindings.Redact = "ctrl+x"
+	}
+	if c.Keybindings.Edit == "" {
+		c.Keybindings.Edit = "ctrl+e"
+	}
 	if c.Account.DeviceName == "" {
 		c.Account.DeviceName = "nurimat"
 	}
@@ -198,8 +228,9 @@ func (c Config) Save() error {
 	b.WriteString("# NuriMat configuration. The password is never stored here.\n\n")
 	fmt.Fprintf(&b, "[ui]\ntheme = %q\nroom_list_width = %d\nmember_list_width = %d\nshow_room_list = %t\nshow_members = %t\nmessage_style = %t\n\n",
 		c.UI.Theme, c.UI.RoomListWidth, c.UI.MemberListWidth, c.UI.ShowRoomList, c.UI.ShowMembers, c.UI.MessageStyle)
-	fmt.Fprintf(&b, "[keybindings]\ncommand_palette = %q\nquick_switcher = %q\ntoggle_room_list = %q\ntoggle_members = %q\nnext_room = %q\n\n",
-		c.Keybindings.CommandPalette, c.Keybindings.QuickSwitcher, c.Keybindings.ToggleRoomList, c.Keybindings.ToggleMembers, c.Keybindings.NextRoom)
+	fmt.Fprintf(&b, "[keybindings]\ncommand_palette = %q\nquick_switcher = %q\ntoggle_room_list = %q\ntoggle_members = %q\nnext_room = %q\nprev_message = %q\nnext_message = %q\nreply = %q\nreact = %q\nredact = %q\nedit = %q\n\n",
+		c.Keybindings.CommandPalette, c.Keybindings.QuickSwitcher, c.Keybindings.ToggleRoomList, c.Keybindings.ToggleMembers, c.Keybindings.NextRoom,
+		c.Keybindings.PrevMessage, c.Keybindings.NextMessage, c.Keybindings.Reply, c.Keybindings.React, c.Keybindings.Redact, c.Keybindings.Edit)
 	fmt.Fprintf(&b, "[account]\nhomeserver = %q\nuser_id = %q\ndevice_name = %q\n\n",
 		c.Account.Homeserver, c.Account.UserID, c.Account.DeviceName)
 	fmt.Fprintf(&b, "[features]\nencryption = %t\ntyping = %t\nreceipts = %t\n",

@@ -47,46 +47,101 @@ func (m Model) allow(id string) bool {
 	case "redact":
 		msg, ok := m.selectedMessage()
 		return connected && ok && matrix.CanRedact(m.power, self, msg.Sender)
+	case "reply", "react", "thread":
+		_, ok := m.selectedMessage()
+		return connected && ok
+	case "edit":
+		msg, ok := m.selectedMessage()
+		return connected && ok && msg.Sender == self
+	case "download":
+		msg, ok := m.selectedMessage()
+		return connected && ok && msg.URL != ""
+	case "upload":
+		return connected && m.activeID != ""
+	case "close-thread":
+		return m.threadRoot != ""
 	default:
 		return true
 	}
 }
 
+func (m Model) visibleMessages() []storage.Message {
+	var out []storage.Message
+	for _, msg := range m.messages {
+		if m.threadRoot != "" {
+			if matrix.InThread(msg, m.threadRoot) {
+				out = append(out, msg)
+			}
+			continue
+		}
+		if matrix.OnMainTimeline(msg) {
+			out = append(out, msg)
+		}
+	}
+	return out
+}
+
 func (m Model) messageIndex() int {
-	if len(m.messages) == 0 {
+	visible := m.visibleMessages()
+	if len(visible) == 0 {
 		return 0
 	}
-	for i, msg := range m.messages {
+	for i, msg := range visible {
 		if msg.EventID == m.selected {
 			return i
 		}
 	}
-	return len(m.messages) - 1
+	return len(visible) - 1
 }
 
 func (m Model) selectedMessage() (storage.Message, bool) {
-	if len(m.messages) == 0 {
+	visible := m.visibleMessages()
+	if len(visible) == 0 {
 		return storage.Message{}, false
 	}
-	return m.messages[m.messageIndex()], true
+	return visible[m.messageIndex()], true
 }
 
 func (m Model) moveMessage(delta int) Model {
-	if len(m.messages) == 0 {
+	visible := m.visibleMessages()
+	if len(visible) == 0 {
 		return m
 	}
 	next := m.messageIndex() + delta
 	if next < 0 {
 		next = 0
 	}
-	if next >= len(m.messages) {
-		next = len(m.messages) - 1
+	if next >= len(visible) {
+		next = len(visible) - 1
 	}
-	m.selected = m.messages[next].EventID
+	m.selected = visible[next].EventID
 	return m
 }
 
+func (m Model) reactionCounts(eventID string) []matrix.ReactionCount {
+	counts := map[string]int{}
+	var order []string
+	for _, reaction := range m.reactions {
+		if reaction.TargetID != eventID {
+			continue
+		}
+		if counts[reaction.Key] == 0 {
+			order = append(order, reaction.Key)
+		}
+		counts[reaction.Key]++
+	}
+	out := make([]matrix.ReactionCount, len(order))
+	for i, key := range order {
+		out[i] = matrix.ReactionCount{Key: key, N: counts[key]}
+	}
+	return out
+}
+
 func (m Model) markRead() (Model, tea.Cmd) {
+	if m.activeID != "" {
+		_ = m.client.DB().ClearUnread(m.activeID)
+		delete(m.unread, m.activeID)
+	}
 	if m.activeID == "" || len(m.messages) == 0 {
 		return m, nil
 	}
@@ -284,7 +339,90 @@ func (m Model) submitAction(value string) (tea.Model, tea.Cmd) {
 			}
 			return joined{id: id}
 		})
+	case "react":
+		msg, ok := m.selectedMessage()
+		if !ok {
+			m.status = "no message selected"
+			return m, cmd
+		}
+		room, target := m.activeID, msg.EventID
+		m.status = "reacting"
+		return m, tea.Batch(cmd, func() tea.Msg {
+			if err := m.client.ToggleReaction(m.client.Context(), room, target, value); err != nil {
+				return matrix.UIEvent{Kind: matrix.EventError, Err: err}
+			}
+			return matrix.UIEvent{Kind: matrix.EventSynced}
+		})
+	case "upload":
+		room := m.activeID
+		m.status = "uploading"
+		return m, tea.Batch(cmd, func() tea.Msg {
+			if err := m.client.UploadFile(m.client.Context(), room, value); err != nil {
+				return matrix.UIEvent{Kind: matrix.EventError, Err: err}
+			}
+			return matrix.UIEvent{Kind: matrix.EventSynced}
+		})
 	default:
 		return m, cmd
+	}
+}
+
+func (m Model) startReply() (tea.Model, tea.Cmd) {
+	msg, ok := m.selectedMessage()
+	m.overlay = overlayNone
+	if !ok {
+		m.status = "no message selected"
+		return m, nil
+	}
+	m.replyTo = msg.EventID
+	m.editOf = ""
+	m.input.Placeholder = "reply"
+	return m.focusComposer()
+}
+
+func (m Model) startEdit() (tea.Model, tea.Cmd) {
+	msg, ok := m.selectedMessage()
+	m.overlay = overlayNone
+	if !ok {
+		m.status = "no message selected"
+		return m, nil
+	}
+	m.editOf = msg.EventID
+	m.replyTo = ""
+	m.input.Placeholder = "edit"
+	m.input.SetValue(msg.Body)
+	return m.focusComposer()
+}
+
+func (m Model) openThread() (tea.Model, tea.Cmd) {
+	msg, ok := m.selectedMessage()
+	m.overlay = overlayNone
+	if !ok {
+		m.status = "no message selected"
+		return m, nil
+	}
+	if msg.ThreadRoot != "" {
+		m.threadRoot = msg.ThreadRoot
+	} else {
+		m.threadRoot = msg.EventID
+	}
+	return m, nil
+}
+
+func (m Model) downloadSelected() (tea.Model, tea.Cmd) {
+	msg, ok := m.selectedMessage()
+	m.overlay = overlayNone
+	if !ok || msg.URL == "" {
+		m.status = "that message has no file"
+		return m, nil
+	}
+	room, eventID := m.activeID, msg.EventID
+	m.status = "downloading"
+	return m, func() tea.Msg {
+		path, err := m.client.DownloadFile(m.client.Context(), room, eventID)
+		if err != nil {
+			return matrix.UIEvent{Kind: matrix.EventError, Err: err}
+		}
+		return matrix.UIEvent{Kind: matrix.EventStatus, Text: path}
 	}
 }

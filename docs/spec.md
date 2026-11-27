@@ -43,3 +43,13 @@ The password is prompted in the terminal. The access token and `device_id` are s
 - `m.room.tombstone` stores the successor, joins it, and refuses further sends in the old room
 - `m.image`, `m.file`, `m.audio`, `m.video`, `m.location`, and `m.sticker` are shown with their `body` text. The file itself is not downloaded
 
+## Phase 2
+
+- `m.replace` updates the target line. The edit event is not a second line. `m.new_content` supplies the new text
+- A rich reply (`m.in_reply_to` that is not a thread fallback) quotes the parent on the same line and drops the `> ` fallback. Thread replies (`m.thread`) stay out of the main buffer. Open thread in the palette shows that sub-buffer, and sending from there includes the thread relation
+- `m.reaction` annotations show as a count on the target. React in the palette sends the key, or redacts it when this account already sent that key
+- A new message from someone else bumps that room's unread count. `m.mentions`, the account's user id, or `@room` highlights the line and the room. Opening the room clears the badge
+- `POST /_matrix/media/v3/upload` sends a local file as `m.image`, `m.audio`, `m.video`, or `m.file` (32MiB limit). Download writes the `mxc://` content under `~/.cache/nurimat/media/` and the line shows that path
+- `formatted_body` HTML keeps bold, italic, code, and quote. Other tags are dropped, including `mx-reply`
+- `m.call.invite` is one line, `incoming call (unsupported)`. Other `m.call.*` events are ignored
+

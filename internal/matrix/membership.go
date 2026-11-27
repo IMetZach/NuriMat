@@ -136,6 +136,8 @@ func (c *Client) Redact(ctx context.Context, roomID, eventID, sender string) err
 	if err := c.db.RedactMessage(roomID, eventID); err != nil {
 		return err
 	}
+	_ = c.db.DeleteReaction(roomID, eventID)
+	_ = c.db.ClearReactions(roomID, eventID)
 	c.emit(UIEvent{Kind: EventSynced})
 	return nil
 }

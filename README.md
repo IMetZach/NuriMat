@@ -2,7 +2,7 @@
 
 NuriMat is the Matrix client in the NuriNet suite. It is a terminal UI: a room list, the open chat, and the people in that room.
 
-This tree logs in with a password, syncs joined rooms, and sends plain text, emotes, and notices. The left sidebar keeps direct messages and multi-user chats together, then lists each Matrix space as a tree of joined channels and subspaces. The command palette can start a direct chat, create or join a room, invite, leave, forget, knock, kick, ban, redact, and load earlier history. Presence, typing, and read receipts are shown in the room. Images, files, audio, video, locations, and stickers show their text label. Encryption comes later. The checklist is [nurimat.PLAN.md](nurimat.PLAN.md). The build order is [PHASE-0.md](PHASE-0.md). What this binary speaks today is [docs/spec.md](docs/spec.md).
+This tree logs in with a password, syncs joined rooms, and sends plain text, emotes, and notices. The left sidebar keeps direct messages and multi-user chats together, then lists each Matrix space as a tree of joined channels and subspaces. The command palette can start a direct chat, create or join a room, invite, leave, forget, knock, kick, ban, redact, and load earlier history. Presence, typing, and read receipts are shown in the room. Images, files, audio, video, locations, and stickers show their text label. Edits replace a line, replies quote the parent, reactions show a count, and a thread opens as its own buffer. Unread counts and mentions show on the room list. Upload and download use a local path. Encryption comes later. The checklist is [nurimat.PLAN.md](nurimat.PLAN.md). The build order is [PHASE-0.md](PHASE-0.md). What this binary speaks today is [docs/spec.md](docs/spec.md).
 
 NuriMat is released under GPL-3.0-or-later. See [LICENSE](LICENSE).
 
@@ -32,7 +32,12 @@ Themes load from `~/.config/nurimat/themes/`, then `~/.config/nuri/themes/`, the
 | `?` | Help |
 | `q` | Quit, when you are not typing |
 | `j` / `k` | Move in the room list |
+| `Ctrl+[` / `Ctrl+]` | Select a message, including while typing. Configurable as `prev_message` and `next_message`. Many terminals send `Ctrl+[` as Escape, so that one needs the terminal's modified-key sequence (xterm modifyOtherKeys or kitty). `Ctrl+]` works on its own |
 | `[` / `]` | Select a message, when the room list is focused |
+| `Ctrl+R` | Reply to the selected message (`reply`) |
+| `Ctrl+E` | Edit the selected message (`edit`) |
+| `Ctrl+Y` | React to the selected message (`react`) |
+| `Ctrl+X` | Redact the selected message (`redact`) |
 | Space | Fold or unfold the selected space |
 
 In the composer, `/me ` sends an emote and `/notice ` sends a notice.

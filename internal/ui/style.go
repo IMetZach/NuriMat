@@ -18,6 +18,7 @@ type Styles struct {
 	Status    lipgloss.Style
 	Overlay   lipgloss.Style
 	OverlayOn lipgloss.Style
+	Mention   lipgloss.Style
 }
 
 // NewStyles builds styles from a theme.
@@ -41,6 +42,7 @@ func NewStyles(t Theme) Styles {
 		OverlayOn: lipgloss.NewStyle().
 			Foreground(t.Background).
 			Background(t.PaletteSelected),
+		Mention: lipgloss.NewStyle().Foreground(t.Magenta).Bold(true),
 	}
 }
 

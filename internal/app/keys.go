@@ -34,13 +34,36 @@ func decodeCSIBody(body string) (string, bool) {
 }
 
 // chordFromCSIString reads the debug form bubbletea uses for an unknown CSI
-// sequence: "?CSI<body>?".
+// sequence. The body is either the raw CSI text ("91;5u") or the decimal
+// bytes bubbletea prints ("[57 49 59 53 117]").
 func chordFromCSIString(s string) (string, bool) {
 	if !strings.HasPrefix(s, "?CSI") || !strings.HasSuffix(s, "?") {
 		return "", false
 	}
 	body := strings.TrimSuffix(strings.TrimPrefix(s, "?CSI"), "?")
+	if decoded, ok := csiBytes(body); ok {
+		body = decoded
+	}
 	return decodeCSIBody(body)
+}
+
+func csiBytes(body string) (string, bool) {
+	if len(body) < 2 || body[0] != '[' || body[len(body)-1] != ']' {
+		return "", false
+	}
+	fields := strings.Fields(body[1 : len(body)-1])
+	if len(fields) == 0 {
+		return "", false
+	}
+	raw := make([]byte, 0, len(fields))
+	for _, field := range fields {
+		n, err := strconv.Atoi(field)
+		if err != nil || n < 0 || n > 255 {
+			return "", false
+		}
+		raw = append(raw, byte(n))
+	}
+	return string(raw), true
 }
 
 func splitKitty(body string) (code, mod int, ok bool) {
@@ -64,8 +87,8 @@ func modifierChord(code, mod int) (string, bool) {
 	if mod < 2 || code < 1 {
 		return "", false
 	}
-	letter := unicode.ToLower(rune(code))
-	if letter < 'a' || letter > 'z' {
+	letter, ok := chordRune(code)
+	if !ok {
 		return "", false
 	}
 	bits := mod - 1
@@ -87,6 +110,18 @@ func modifierChord(code, mod int) (string, bool) {
 	}
 	b.WriteRune(letter)
 	return b.String(), true
+}
+
+func chordRune(code int) (rune, bool) {
+	if code >= 'a' && code <= 'z' || code >= 'A' && code <= 'Z' {
+		return unicode.ToLower(rune(code)), true
+	}
+	switch code {
+	case '[', ']':
+		return rune(code), true
+	default:
+		return 0, false
+	}
 }
 
 func formatKeyLine(key, action string) string {

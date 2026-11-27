@@ -15,6 +15,12 @@ quick_switcher = "ctrl+k"
 toggle_room_list = "ctrl+b"
 toggle_members = "ctrl+shift+b"
 next_room = "ctrl+n"
+prev_message = "ctrl+["
+next_message = "ctrl+]"
+reply = "ctrl+r"
+react = "ctrl+y"
+redact = "ctrl+x"
+edit = "ctrl+e"
 
 [account]
 homeserver = "https://matrix.example.org"

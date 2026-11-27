@@ -33,7 +33,7 @@ themes/             built-in themes
 docs/spec.md        Client-Server calls this phase speaks
 ```
 
-Library names follow the NuriNet naming bible, section 8. Do not add `phaseN` files. Feature files in `internal/matrix` (`client.go`, `sync.go`, `rooms.go`, `messages.go`, `direct.go`, `presence.go`, `receipts.go`, `typing.go`, `history.go`, `backfill.go`, `membership.go`, `power.go`) are named for the capability they own.
+Library names follow the NuriNet naming bible, section 8. Do not add `phaseN` files. Feature files in `internal/matrix` (`client.go`, `sync.go`, `rooms.go`, `messages.go`, `direct.go`, `presence.go`, `receipts.go`, `typing.go`, `history.go`, `backfill.go`, `membership.go`, `power.go`, `edits.go`, `replies.go`, `reactions.go`, `threads.go`, `unread.go`, `media.go`, `format.go`, `calls.go`) are named for the capability they own.
 
 ## Shared libraries
 

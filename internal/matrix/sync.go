@@ -6,6 +6,7 @@ package matrix
 import (
 	"context"
 	"encoding/json"
+	"strings"
 
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
@@ -154,12 +155,18 @@ func (c *Client) applyOne(ev *event.Event, userID string, accountData, live bool
 	}
 	switch ev.Type.Type {
 	case event.EventEncrypted.Type:
-		c.storeEncrypted(ev)
+		c.storeEncrypted(ev, userID, live)
 	case event.EventMessage.Type, event.EventSticker.Type:
 		if err := ev.Content.ParseRaw(ev.Type); err != nil {
 			return false
 		}
-		c.storeMessage(ev)
+		c.storeMessage(ev, userID, live)
+	case event.EventReaction.Type:
+		c.applyReaction(ev)
+	case event.CallInvite.Type:
+		c.storeCall(ev, userID, live)
+	case event.CallCandidates.Type, event.CallAnswer.Type, event.CallReject.Type, event.CallSelectAnswer.Type, event.CallNegotiate.Type, event.CallHangup.Type:
+		return false
 	case event.EventRedaction.Type:
 		c.applyRedaction(ev)
 	case event.StateMember.Type:
@@ -234,6 +241,8 @@ func (c *Client) applyRedaction(ev *event.Event) {
 	}
 	if target != "" && ev.RoomID != "" {
 		_ = c.db.RedactMessage(ev.RoomID.String(), target)
+		_ = c.db.DeleteReaction(ev.RoomID.String(), target)
+		_ = c.db.ClearReactions(ev.RoomID.String(), target)
 	}
 }
 
@@ -267,10 +276,11 @@ func (c *Client) applySpaceParent(ev *event.Event) {
 	_ = c.db.UpsertSpaceChild(*ev.StateKey, ev.RoomID.String(), "", ev.Timestamp)
 }
 
-func (c *Client) storeEncrypted(ev *event.Event) {
+func (c *Client) storeEncrypted(ev *event.Event, self string, live bool) {
 	if ev.ID == "" || ev.RoomID == "" {
 		return
 	}
+	fresh := !c.db.HasMessage(ev.RoomID.String(), ev.ID.String())
 	_ = c.db.UpsertMessage(storage.Message{
 		RoomID:    ev.RoomID.String(),
 		EventID:   ev.ID.String(),
@@ -279,14 +289,21 @@ func (c *Client) storeEncrypted(ev *event.Event) {
 		MsgType:   "m.room.encrypted",
 		Timestamp: eventTime(ev),
 	})
+	if fresh {
+		c.noteUnread(ev.RoomID.String(), ev.Sender.String(), self, false, live)
+	}
 }
 
-func (c *Client) storeMessage(ev *event.Event) {
+func (c *Client) storeMessage(ev *event.Event, self string, live bool) {
 	if ev.ID == "" || ev.RoomID == "" {
 		return
 	}
 	msg := ev.Content.AsMessage()
 	if msg == nil {
+		return
+	}
+	if msg.RelatesTo.GetReplaceID() != "" {
+		c.storeEdit(ev, msg)
 		return
 	}
 	msgtype := string(msg.MsgType)
@@ -298,18 +315,34 @@ func (c *Client) storeMessage(ev *event.Event) {
 	default:
 		return
 	}
-	body := msg.Body
+	body := event.TrimReplyFallbackText(msg.Body)
+	formatted := ""
+	if msg.Format == event.FormatHTML {
+		formatted = strings.TrimSpace(event.TrimReplyFallbackHTML(msg.FormattedBody))
+	}
 	if body == "" {
 		body = msgtype
 	}
+	replyTo := msg.RelatesTo.GetNonFallbackReplyTo().String()
+	threadRoot := msg.RelatesTo.GetThreadParent().String()
+	mention := MentionsUser(msg, self, body)
+	fresh := !c.db.HasMessage(ev.RoomID.String(), ev.ID.String())
 	_ = c.db.UpsertMessage(storage.Message{
-		RoomID:    ev.RoomID.String(),
-		EventID:   ev.ID.String(),
-		Sender:    ev.Sender.String(),
-		Body:      body,
-		MsgType:   msgtype,
-		Timestamp: eventTime(ev),
+		RoomID:     ev.RoomID.String(),
+		EventID:    ev.ID.String(),
+		Sender:     ev.Sender.String(),
+		Body:       body,
+		MsgType:    msgtype,
+		Timestamp:  eventTime(ev),
+		ReplyTo:    replyTo,
+		ThreadRoot: threadRoot,
+		Formatted:  formatted,
+		URL:        string(msg.URL),
+		Mention:    mention,
 	})
+	if fresh {
+		c.noteUnread(ev.RoomID.String(), ev.Sender.String(), self, mention, live)
+	}
 }
 
 func (c *Client) storeMember(ev *event.Event, self string, live bool) bool {

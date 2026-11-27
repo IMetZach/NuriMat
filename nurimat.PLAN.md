@@ -269,14 +269,14 @@ The build order, file layout, and done criteria are in [PHASE-0.md](PHASE-0.md).
 - [x] Non-text messages show their `body` (`m.image`, `m.file`, `m.audio`, `m.video`, `m.location`, stickers)
 
 ### Phase 2 – Daily-driver text
-- [ ] Edits (`m.replace`) update the rendered line
-- [ ] Rich replies quote the parent as text
-- [ ] Reactions: count on the line, toggle from the palette
-- [ ] Threads as a sub-buffer
-- [ ] Unread markers and mention highlights
-- [ ] Media upload and download; show the local path
-- [ ] Inline styling for the small HTML subset in `formatted_body`
-- [ ] VoIP events print “incoming call (unsupported)” and stop there
+- [x] Edits (`m.replace`) update the rendered line
+- [x] Rich replies quote the parent as text
+- [x] Reactions: count on the line, toggle from the palette
+- [x] Threads as a sub-buffer
+- [x] Unread markers and mention highlights
+- [x] Media upload and download; show the local path
+- [x] Inline styling for the small HTML subset in `formatted_body`
+- [x] VoIP events print “incoming call (unsupported)” and stop there
 
 ### Phase 3 – Encryption and verification
 - [ ] Megolm room encryption and decryption
@@ -350,6 +350,12 @@ quick_switcher = "ctrl+k"       # macOS also binds Command+K when the terminal f
 toggle_room_list = "ctrl+b"
 toggle_members = "ctrl+shift+b"
 next_room = "ctrl+n"
+prev_message = "ctrl+["
+next_message = "ctrl+]"
+reply = "ctrl+r"
+react = "ctrl+y"
+redact = "ctrl+x"
+edit = "ctrl+e"
 
 [account]
 homeserver = "https://matrix.example.org"
