@@ -15,3 +15,8 @@ include:
 - template: Security/Secret-Detection.gitlab-ci.yml
 secret_detection:
   stage: secret-detection
+go-test:
+  stage: test
+  image: golang:1.26
+  script:
+    - go test ./...

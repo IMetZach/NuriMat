@@ -1,0 +1,345 @@
+// Copyright (C) 2026 NuriNet contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package matrix
+
+import (
+	"context"
+	"encoding/json"
+
+	"maunium.net/go/mautrix"
+	"maunium.net/go/mautrix/event"
+	"maunium.net/go/mautrix/id"
+
+	"gitlab.com/nurinet/nurimat/internal/storage"
+)
+
+// tokenStore persists the sync token and filter id in SQLite.
+type tokenStore struct {
+	db *storage.DB
+}
+
+func (s tokenStore) SaveFilterID(ctx context.Context, userID id.UserID, filterID string) error {
+	return s.db.SaveFilterID(filterID)
+}
+
+func (s tokenStore) LoadFilterID(ctx context.Context, userID id.UserID) (string, error) {
+	return s.db.LoadFilterID()
+}
+
+func (s tokenStore) SaveNextBatch(ctx context.Context, userID id.UserID, nextBatchToken string) error {
+	return s.db.SaveNextBatch(nextBatchToken)
+}
+
+func (s tokenStore) LoadNextBatch(ctx context.Context, userID id.UserID) (string, error) {
+	return s.db.LoadNextBatch()
+}
+
+func timelineFilter() *mautrix.Filter {
+	return &mautrix.Filter{
+		EventFormat: mautrix.EventFormatClient,
+		AccountData: &mautrix.FilterPart{Limit: 20},
+		Room: &mautrix.RoomFilter{
+			State: &mautrix.FilterPart{
+				LazyLoadMembers: false,
+			},
+			Timeline: &mautrix.FilterPart{
+				Limit: 30,
+			},
+		},
+	}
+}
+
+// onSync applies one /sync payload. It runs before mautrix parses events, so
+// content is parsed here. Returning true lets the default syncer continue.
+func (c *Client) onSync(_ context.Context, resp *mautrix.RespSync, _ string) bool {
+	if resp == nil {
+		return true
+	}
+	c.mu.Lock()
+	userID := c.userID
+	c.mu.Unlock()
+	for _, ev := range resp.Presence.Events {
+		c.applyPresence(ev)
+	}
+	for _, ev := range resp.AccountData.Events {
+		c.applyAccount(ev)
+	}
+	for roomID, room := range resp.Rooms.Join {
+		if room == nil {
+			continue
+		}
+		_ = c.db.EnsureRoom(roomID.String())
+		if room.Timeline.PrevBatch != "" {
+			_ = c.db.SetPrevBatchIfEmpty(roomID.String(), room.Timeline.PrevBatch)
+		}
+		if c.applyState(roomID, userID, room.State.Events) {
+			continue
+		}
+		if c.applyTimeline(roomID, userID, room.Timeline.Events) {
+			continue
+		}
+		if room.StateAfter != nil {
+			c.applyState(roomID, userID, room.StateAfter.Events)
+		}
+		c.applyEphemeral(roomID, room.Ephemeral.Events)
+	}
+	for roomID := range resp.Rooms.Leave {
+		_ = c.db.DeleteRoom(roomID.String())
+	}
+	c.emit(UIEvent{Kind: EventSynced})
+	return true
+}
+
+func (c *Client) applyAccount(ev *event.Event) {
+	if ev == nil || ev.Type.Type != event.AccountDataDirectChats.Type {
+		return
+	}
+	ev.Type.Class = event.AccountDataEventType
+	if err := ev.Content.ParseRaw(ev.Type); err != nil {
+		return
+	}
+	dc := ev.Content.AsDirectChats()
+	if dc == nil {
+		return
+	}
+	var ids []string
+	for _, rooms := range *dc {
+		for _, roomID := range rooms {
+			ids = append(ids, roomID.String())
+		}
+	}
+	_ = c.db.SetDirectRooms(ids)
+	if raw, err := json.Marshal(*dc); err == nil {
+		_ = c.db.SaveAccountData(event.AccountDataDirectChats.Type, raw)
+	}
+}
+
+func (c *Client) applyState(roomID id.RoomID, userID string, events []*event.Event) bool {
+	for _, ev := range events {
+		if ev == nil {
+			continue
+		}
+		ev.RoomID = roomID
+		if c.applyOne(ev, userID, false, true) {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *Client) applyTimeline(roomID id.RoomID, userID string, events []*event.Event) bool {
+	for _, ev := range events {
+		if ev == nil {
+			continue
+		}
+		ev.RoomID = roomID
+		if c.applyOne(ev, userID, false, true) {
+			return true
+		}
+	}
+	return false
+}
+
+// applyOne stores one event. It returns true when this account left or was banned
+// during a live sync, which drops the room. Historical backfill passes live as false.
+func (c *Client) applyOne(ev *event.Event, userID string, accountData, live bool) bool {
+	switch {
+	case ev.StateKey != nil:
+		ev.Type.Class = event.StateEventType
+	case accountData:
+		ev.Type.Class = event.AccountDataEventType
+	default:
+		ev.Type.Class = event.MessageEventType
+	}
+	switch ev.Type.Type {
+	case event.EventEncrypted.Type:
+		c.storeEncrypted(ev)
+	case event.EventMessage.Type, event.EventSticker.Type:
+		if err := ev.Content.ParseRaw(ev.Type); err != nil {
+			return false
+		}
+		c.storeMessage(ev)
+	case event.EventRedaction.Type:
+		c.applyRedaction(ev)
+	case event.StateMember.Type:
+		if err := ev.Content.ParseRaw(ev.Type); err != nil {
+			return false
+		}
+		return c.storeMember(ev, userID, live)
+	case event.StateRoomName.Type:
+		if err := ev.Content.ParseRaw(ev.Type); err != nil {
+			return false
+		}
+		if name := ev.Content.AsRoomName(); name != nil {
+			_ = c.db.SetRoomName(ev.RoomID.String(), name.Name)
+		}
+	case event.StateCanonicalAlias.Type:
+		if err := ev.Content.ParseRaw(ev.Type); err != nil {
+			return false
+		}
+		if alias := ev.Content.AsCanonicalAlias(); alias != nil && alias.Alias != "" {
+			_ = c.db.SetRoomAlias(ev.RoomID.String(), alias.Alias.String())
+		}
+	case event.StateCreate.Type:
+		if err := ev.Content.ParseRaw(ev.Type); err != nil {
+			return false
+		}
+		if created := ev.Content.AsCreate(); created != nil && created.Type == event.RoomTypeSpace {
+			_ = c.db.SetSpace(ev.RoomID.String())
+		}
+	case event.StateSpaceChild.Type:
+		c.applySpaceChild(ev)
+	case event.StateSpaceParent.Type:
+		c.applySpaceParent(ev)
+	case event.StatePowerLevels.Type:
+		c.applyPower(ev)
+	case event.StateHistoryVisibility.Type:
+		if err := ev.Content.ParseRaw(ev.Type); err != nil {
+			return false
+		}
+		if vis := ev.Content.AsHistoryVisibility(); vis != nil && vis.HistoryVisibility != "" {
+			_ = c.db.SetHistoryVisibility(ev.RoomID.String(), string(vis.HistoryVisibility))
+		}
+	case event.StateTombstone.Type:
+		c.applyTombstone(ev)
+	}
+	return false
+}
+
+func (c *Client) applyEphemeral(roomID id.RoomID, events []*event.Event) {
+	for _, ev := range events {
+		if ev == nil {
+			continue
+		}
+		ev.RoomID = roomID
+		switch ev.Type.Type {
+		case event.EphemeralEventTyping.Type:
+			c.applyTyping(ev)
+		case event.EphemeralEventReceipt.Type:
+			c.applyReceipts(ev)
+		}
+	}
+}
+
+func (c *Client) applyRedaction(ev *event.Event) {
+	target := ev.Redacts.String()
+	if target == "" {
+		ev.Type.Class = event.MessageEventType
+		if err := ev.Content.ParseRaw(ev.Type); err == nil {
+			if body := ev.Content.AsRedaction(); body != nil {
+				target = body.Redacts.String()
+			}
+		}
+	}
+	if target != "" && ev.RoomID != "" {
+		_ = c.db.RedactMessage(ev.RoomID.String(), target)
+	}
+}
+
+func (c *Client) applySpaceChild(ev *event.Event) {
+	if ev.StateKey == nil || ev.RoomID == "" {
+		return
+	}
+	if err := ev.Content.ParseRaw(ev.Type); err != nil {
+		return
+	}
+	child := ev.Content.AsSpaceChild()
+	if child == nil || len(child.Via) == 0 {
+		_ = c.db.DeleteSpaceChild(ev.RoomID.String(), *ev.StateKey)
+		return
+	}
+	_ = c.db.UpsertSpaceChild(ev.RoomID.String(), *ev.StateKey, child.Order, ev.Timestamp)
+}
+
+func (c *Client) applySpaceParent(ev *event.Event) {
+	if ev.StateKey == nil || ev.RoomID == "" {
+		return
+	}
+	if err := ev.Content.ParseRaw(ev.Type); err != nil {
+		return
+	}
+	parent := ev.Content.AsSpaceParent()
+	if parent == nil || len(parent.Via) == 0 {
+		_ = c.db.DeleteSpaceChild(*ev.StateKey, ev.RoomID.String())
+		return
+	}
+	_ = c.db.UpsertSpaceChild(*ev.StateKey, ev.RoomID.String(), "", ev.Timestamp)
+}
+
+func (c *Client) storeEncrypted(ev *event.Event) {
+	if ev.ID == "" || ev.RoomID == "" {
+		return
+	}
+	_ = c.db.UpsertMessage(storage.Message{
+		RoomID:    ev.RoomID.String(),
+		EventID:   ev.ID.String(),
+		Sender:    ev.Sender.String(),
+		Body:      "[encrypted]",
+		MsgType:   "m.room.encrypted",
+		Timestamp: eventTime(ev),
+	})
+}
+
+func (c *Client) storeMessage(ev *event.Event) {
+	if ev.ID == "" || ev.RoomID == "" {
+		return
+	}
+	msg := ev.Content.AsMessage()
+	if msg == nil {
+		return
+	}
+	msgtype := string(msg.MsgType)
+	if ev.Type.Type == event.EventSticker.Type {
+		msgtype = "m.sticker"
+	}
+	switch msgtype {
+	case "m.text", "m.emote", "m.notice", "m.image", "m.file", "m.audio", "m.video", "m.location", "m.sticker":
+	default:
+		return
+	}
+	body := msg.Body
+	if body == "" {
+		body = msgtype
+	}
+	_ = c.db.UpsertMessage(storage.Message{
+		RoomID:    ev.RoomID.String(),
+		EventID:   ev.ID.String(),
+		Sender:    ev.Sender.String(),
+		Body:      body,
+		MsgType:   msgtype,
+		Timestamp: eventTime(ev),
+	})
+}
+
+func (c *Client) storeMember(ev *event.Event, self string, live bool) bool {
+	if ev.StateKey == nil || ev.RoomID == "" {
+		return false
+	}
+	mem := ev.Content.AsMember()
+	if mem == nil {
+		return false
+	}
+	userID := *ev.StateKey
+	if live && self != "" && userID == self && (mem.Membership == event.MembershipLeave || mem.Membership == event.MembershipBan) {
+		_ = c.db.DeleteRoom(ev.RoomID.String())
+		return true
+	}
+	_ = c.db.UpsertMember(storage.Member{
+		RoomID:      ev.RoomID.String(),
+		UserID:      userID,
+		DisplayName: mem.Displayname,
+		Membership:  string(mem.Membership),
+	})
+	if mem.Membership == event.MembershipJoin {
+		_ = c.db.SetJoinedTS(ev.RoomID.String(), userID, eventTime(ev))
+	}
+	return false
+}
+
+func eventTime(ev *event.Event) int64 {
+	if ev.Timestamp > 0 {
+		return ev.Timestamp
+	}
+	return 0
+}

@@ -1,0 +1,27 @@
+# ~/.config/nurimat/config.toml
+# The password is never stored here. NuriMat asks for it in the terminal.
+
+[ui]
+theme = "monokai-neon"
+room_list_width = 30
+member_list_width = 24
+show_room_list = true
+show_members = true
+message_style = true
+
+[keybindings]
+command_palette = "ctrl+p"
+quick_switcher = "ctrl+k"
+toggle_room_list = "ctrl+b"
+toggle_members = "ctrl+shift+b"
+next_room = "ctrl+n"
+
+[account]
+homeserver = "https://matrix.example.org"
+user_id = "@user:example.org"
+device_name = "nurimat"
+
+[features]
+encryption = true
+typing = true
+receipts = true

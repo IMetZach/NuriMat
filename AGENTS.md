@@ -1,0 +1,40 @@
+# Agent notes — nurimat
+
+## Project
+
+- **Binary:** `nurimat` (display: NuriMat)
+- **Module:** `gitlab.com/nurinet/nurimat`
+- **Suite:** NuriNet
+- **Scope now:** Phase 1, specified in [nurimat.PLAN.md](nurimat.PLAN.md). Phase 0 is [PHASE-0.md](PHASE-0.md)
+
+## Conventions
+
+- Language: Go
+- TUI: Charm Bubble Tea, Bubbles, and Lip Gloss
+- Matrix: `maunium.net/go/mautrix`, unmodified. Do not import gomuks
+- Config: koanf + TOML, `~/.config/nurimat/`. The password is never written there
+- State: SQLite at `~/.local/state/nurimat/nurimat.db`, file mode `0600`
+- Logging: `log/slog` in the state directory
+- Command palette: `Ctrl+P`. Quick switcher: `Ctrl+K`
+- Default theme: `monokai-neon`
+- License: GPL-3.0-or-later. Every new Go file starts with the copyright and SPDX header
+
+## Layout
+
+```
+cmd/nurimat/        entrypoint
+internal/app/       Bubble Tea model, layout, keys
+internal/command/   command registry and fuzzy filter
+internal/config/    XDG paths and TOML
+internal/ui/        theme and styles
+internal/matrix/    Client-Server client. One feature per file
+internal/storage/   XDG paths and SQLite
+themes/             built-in themes
+docs/spec.md        Client-Server calls this phase speaks
+```
+
+Library names follow the NuriNet naming bible, section 8. Do not add `phaseN` files. Feature files in `internal/matrix` (`client.go`, `sync.go`, `rooms.go`, `messages.go`, `direct.go`, `presence.go`, `receipts.go`, `typing.go`, `history.go`, `backfill.go`, `membership.go`, `power.go`) are named for the capability they own.
+
+## Shared libraries
+
+Keep reusable helpers in `internal/` for now. Do not extract a shared module in phase 0.

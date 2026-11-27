@@ -1,0 +1,290 @@
+// Copyright (C) 2026 NuriNet contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+
+	"gitlab.com/nurinet/nurimat/internal/command"
+	"gitlab.com/nurinet/nurimat/internal/matrix"
+	"gitlab.com/nurinet/nurimat/internal/storage"
+)
+
+type typingPulse struct{}
+
+func (m Model) visibleCommands() []command.Command {
+	var out []command.Command
+	for _, cmd := range m.registry.Filter(m.paletteIn.Value()) {
+		if m.allow(cmd.ID) {
+			out = append(out, cmd)
+		}
+	}
+	return out
+}
+
+func (m Model) allow(id string) bool {
+	connected := m.client.HasToken()
+	self := m.client.UserID()
+	switch id {
+	case "login", "toggle-left", "toggle-right", "quit":
+		return true
+	case "join", "knock", "create", "direct", "presence-online", "presence-unavailable", "presence-offline":
+		return connected
+	case "leave", "forget", "history":
+		return connected && m.activeID != ""
+	case "invite":
+		return connected && m.activeID != "" && matrix.CanInvite(m.power, self)
+	case "kick":
+		return connected && m.activeID != "" && matrix.UserLevel(m.power, self) >= m.power.Kick
+	case "ban":
+		return connected && m.activeID != "" && matrix.UserLevel(m.power, self) >= m.power.Ban
+	case "redact":
+		msg, ok := m.selectedMessage()
+		return connected && ok && matrix.CanRedact(m.power, self, msg.Sender)
+	default:
+		return true
+	}
+}
+
+func (m Model) messageIndex() int {
+	if len(m.messages) == 0 {
+		return 0
+	}
+	for i, msg := range m.messages {
+		if msg.EventID == m.selected {
+			return i
+		}
+	}
+	return len(m.messages) - 1
+}
+
+func (m Model) selectedMessage() (storage.Message, bool) {
+	if len(m.messages) == 0 {
+		return storage.Message{}, false
+	}
+	return m.messages[m.messageIndex()], true
+}
+
+func (m Model) moveMessage(delta int) Model {
+	if len(m.messages) == 0 {
+		return m
+	}
+	next := m.messageIndex() + delta
+	if next < 0 {
+		next = 0
+	}
+	if next >= len(m.messages) {
+		next = len(m.messages) - 1
+	}
+	m.selected = m.messages[next].EventID
+	return m
+}
+
+func (m Model) markRead() (Model, tea.Cmd) {
+	if m.activeID == "" || len(m.messages) == 0 {
+		return m, nil
+	}
+	last := m.messages[len(m.messages)-1]
+	if last.EventID == "" || last.EventID == m.readSent {
+		return m, nil
+	}
+	m.readSent = last.EventID
+	room, eventID := m.activeID, last.EventID
+	return m, func() tea.Msg {
+		if err := m.client.SendReceipt(m.client.Context(), room, eventID); err != nil {
+			return matrix.UIEvent{Kind: matrix.EventError, Err: err}
+		}
+		return nil
+	}
+}
+
+func (m Model) armTyping() tea.Cmd {
+	return tea.Tick(3*time.Second, func(time.Time) tea.Msg { return typingPulse{} })
+}
+
+func (m Model) typingCmd(room string, typing bool) tea.Cmd {
+	if room == "" {
+		return nil
+	}
+	return func() tea.Msg {
+		_ = m.client.SetTyping(m.client.Context(), room, typing)
+		return nil
+	}
+}
+
+func (m Model) syncTyping(cmd tea.Cmd) (tea.Model, tea.Cmd) {
+	want := m.activeID != "" && strings.TrimSpace(m.input.Value()) != ""
+	if want == m.typingOn {
+		return m, cmd
+	}
+	m.typingOn = want
+	extra := m.typingCmd(m.activeID, want)
+	if want {
+		return m, tea.Batch(cmd, extra, m.armTyping())
+	}
+	return m, tea.Batch(cmd, extra)
+}
+
+func (m Model) typingText() string {
+	if m.activeID == "" {
+		return ""
+	}
+	names := map[string]string{}
+	for _, mem := range m.members {
+		names[mem.UserID] = mem.DisplayName
+	}
+	var typing []string
+	self := m.client.UserID()
+	for _, id := range m.client.TypingUsers(m.activeID) {
+		if id == self {
+			continue
+		}
+		typing = append(typing, matrix.SenderLabel(names[id], id))
+	}
+	return matrix.TypingLine(typing)
+}
+
+func (m Model) presenceStyle(presence string) lipgloss.Style {
+	color := m.theme.Foreground
+	switch presence {
+	case "online":
+		color = m.theme.RosterActive
+	case "unavailable":
+		color = m.theme.RosterAway
+	case "offline":
+		color = m.theme.RosterOffline
+	}
+	return lipgloss.NewStyle().Foreground(color)
+}
+
+func (m Model) ask(kind promptKind, action, title string) (tea.Model, tea.Cmd) {
+	m.action = action
+	return m.openPrompt(kind, title)
+}
+
+func (m Model) runRoom(label string, fn func(context.Context, string) error) (tea.Model, tea.Cmd) {
+	m.overlay = overlayNone
+	if m.activeID == "" {
+		m.status = "no room open"
+		return m, nil
+	}
+	room := m.activeID
+	m.status = label
+	return m, func() tea.Msg {
+		if err := fn(m.client.Context(), room); err != nil {
+			return matrix.UIEvent{Kind: matrix.EventError, Err: err}
+		}
+		return matrix.UIEvent{Kind: matrix.EventStatus, Text: label}
+	}
+}
+
+func (m Model) presenceCmd(presence string) tea.Cmd {
+	return func() tea.Msg {
+		if err := m.client.SetPresence(m.client.Context(), presence); err != nil {
+			return matrix.UIEvent{Kind: matrix.EventError, Err: err}
+		}
+		return matrix.UIEvent{Kind: matrix.EventStatus, Text: presence}
+	}
+}
+
+func (m Model) fetchHistory() (tea.Model, tea.Cmd) {
+	m.overlay = overlayNone
+	if m.activeID == "" {
+		m.status = "no room open"
+		return m, nil
+	}
+	room := m.activeID
+	m.status = "loading history"
+	return m, func() tea.Msg {
+		if err := m.client.Backfill(m.client.Context(), room); err != nil {
+			return matrix.UIEvent{Kind: matrix.EventError, Err: err}
+		}
+		return matrix.UIEvent{Kind: matrix.EventSynced}
+	}
+}
+
+func (m Model) redactSelected() (tea.Model, tea.Cmd) {
+	m.overlay = overlayNone
+	msg, ok := m.selectedMessage()
+	if !ok {
+		m.status = "no message selected"
+		return m, nil
+	}
+	room, eventID, sender := msg.RoomID, msg.EventID, msg.Sender
+	if room == "" {
+		room = m.activeID
+	}
+	m.status = "redacting"
+	return m, func() tea.Msg {
+		if err := m.client.Redact(m.client.Context(), room, eventID, sender); err != nil {
+			return matrix.UIEvent{Kind: matrix.EventError, Err: err}
+		}
+		return matrix.UIEvent{Kind: matrix.EventSynced}
+	}
+}
+
+func (m Model) submitAction(value string) (tea.Model, tea.Cmd) {
+	action := m.action
+	room := m.activeID
+	m, cmd := m.closeOverlay()
+	switch action {
+	case "invite":
+		m.status = "inviting"
+		return m, tea.Batch(cmd, func() tea.Msg {
+			if err := m.client.Invite(m.client.Context(), room, value); err != nil {
+				return matrix.UIEvent{Kind: matrix.EventError, Err: err}
+			}
+			return matrix.UIEvent{Kind: matrix.EventStatus, Text: "invited"}
+		})
+	case "kick":
+		m.status = "kicking"
+		return m, tea.Batch(cmd, func() tea.Msg {
+			if err := m.client.Kick(m.client.Context(), room, value); err != nil {
+				return matrix.UIEvent{Kind: matrix.EventError, Err: err}
+			}
+			return matrix.UIEvent{Kind: matrix.EventStatus, Text: "kicked"}
+		})
+	case "ban":
+		m.status = "banning"
+		return m, tea.Batch(cmd, func() tea.Msg {
+			if err := m.client.Ban(m.client.Context(), room, value); err != nil {
+				return matrix.UIEvent{Kind: matrix.EventError, Err: err}
+			}
+			return matrix.UIEvent{Kind: matrix.EventStatus, Text: "banned"}
+		})
+	case "knock":
+		m.status = "knocking"
+		return m, tea.Batch(cmd, func() tea.Msg {
+			if err := m.client.Knock(m.client.Context(), value); err != nil {
+				return matrix.UIEvent{Kind: matrix.EventError, Err: err}
+			}
+			return matrix.UIEvent{Kind: matrix.EventStatus, Text: "knocked"}
+		})
+	case "create":
+		m.status = "creating"
+		return m, tea.Batch(cmd, func() tea.Msg {
+			id, err := m.client.CreateRoom(m.client.Context(), value)
+			if err != nil {
+				return matrix.UIEvent{Kind: matrix.EventError, Err: err}
+			}
+			return joined{id: id}
+		})
+	case "direct":
+		m.status = "opening"
+		return m, tea.Batch(cmd, func() tea.Msg {
+			id, err := m.client.CreateDirect(m.client.Context(), value)
+			if err != nil {
+				return matrix.UIEvent{Kind: matrix.EventError, Err: err}
+			}
+			return joined{id: id}
+		})
+	default:
+		return m, cmd
+	}
+}

@@ -1,0 +1,1145 @@
+// Copyright (C) 2026 NuriNet contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/charmbracelet/bubbles/textinput"
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+
+	"gitlab.com/nurinet/nurimat/internal/command"
+	"gitlab.com/nurinet/nurimat/internal/config"
+	"gitlab.com/nurinet/nurimat/internal/matrix"
+	"gitlab.com/nurinet/nurimat/internal/storage"
+	"gitlab.com/nurinet/nurimat/internal/ui"
+)
+
+type focus int
+
+const (
+	focusRooms focus = iota
+	focusInput
+)
+
+type overlayKind int
+
+const (
+	overlayNone overlayKind = iota
+	overlayHelp
+	overlayPalette
+	overlaySwitch
+	overlayPrompt
+)
+
+type promptKind int
+
+const (
+	promptNone promptKind = iota
+	promptServer
+	promptUser
+	promptPassword
+	promptJoin
+	promptTarget
+	promptRoom
+	promptName
+)
+
+// Model is the phase 0 terminal UI.
+type Model struct {
+	cfg      config.Config
+	theme    ui.Theme
+	styles   ui.Styles
+	registry *command.Registry
+	client   *matrix.Client
+	log      *slog.Logger
+
+	width  int
+	height int
+	status string
+	focus  focus
+
+	rooms     []storage.Room
+	lines     []matrix.Line
+	folded    map[string]bool
+	cursor    int
+	activeID  string
+	messages  []storage.Message
+	members   []storage.Member
+	receipts  []storage.Receipt
+	power     storage.Power
+	msgIndex  int
+	typingOn  bool
+	readSent  string
+	successor string
+	selected  string
+	action    string
+
+	input textinput.Model
+
+	overlay   overlayKind
+	prompt    promptKind
+	promptIn  textinput.Model
+	paletteIn textinput.Model
+	switchIn  textinput.Model
+	commands  []command.Command
+	picked    int
+	switchHit []storage.Room
+}
+
+type connectResult struct{ err error }
+type askPassword struct{}
+
+// New builds the model and registers the phase 0 palette.
+func New(cfg config.Config, theme ui.Theme, client *matrix.Client, log *slog.Logger) Model {
+	in := textinput.New()
+	in.Placeholder = "message"
+	in.CharLimit = 4000
+	in.Width = 40
+
+	palette := textinput.New()
+	palette.Placeholder = "Filter commands"
+	palette.CharLimit = 200
+	palette.Width = 40
+
+	switcher := textinput.New()
+	switcher.Placeholder = "Jump to a chat"
+	switcher.CharLimit = 200
+	switcher.Width = 40
+
+	prompt := textinput.New()
+	prompt.CharLimit = 1024
+	prompt.Width = 48
+
+	m := Model{
+		cfg:       cfg,
+		theme:     theme,
+		styles:    ui.NewStyles(theme),
+		registry:  command.NewRegistry(),
+		client:    client,
+		log:       log,
+		status:    "not connected",
+		focus:     focusRooms,
+		input:     in,
+		paletteIn: palette,
+		switchIn:  switcher,
+		promptIn:  prompt,
+	}
+	m.registry.Register(command.Command{ID: "login", Title: "Log in", Description: "Homeserver, user id, and password", Category: "Account", Aliases: []string{"login"}})
+	m.registry.Register(command.Command{ID: "join", Title: "Join room", Description: "Join a room id or alias", Category: "Rooms", Aliases: []string{"join"}})
+	m.registry.Register(command.Command{ID: "toggle-left", Title: "Toggle left sidebar", Description: "Show or hide direct messages and group chats", Category: "View"})
+	m.registry.Register(command.Command{ID: "toggle-right", Title: "Toggle right sidebar", Description: "Show or hide members", Category: "View"})
+	m.registry.Register(command.Command{ID: "quit", Title: "Quit", Description: "Leave nurimat", Category: "App", Aliases: []string{"exit"}})
+	m.registry.Register(command.Command{ID: "leave", Title: "Leave room", Description: "Leave the open room", Category: "Rooms"})
+	m.registry.Register(command.Command{ID: "forget", Title: "Forget room", Description: "Leave and forget the open room", Category: "Rooms"})
+	m.registry.Register(command.Command{ID: "invite", Title: "Invite", Description: "Invite a user to the open room", Category: "Rooms"})
+	m.registry.Register(command.Command{ID: "kick", Title: "Kick", Description: "Remove a user from the open room", Category: "Rooms"})
+	m.registry.Register(command.Command{ID: "ban", Title: "Ban", Description: "Ban a user from the open room", Category: "Rooms"})
+	m.registry.Register(command.Command{ID: "knock", Title: "Knock", Description: "Ask to join a room", Category: "Rooms"})
+	m.registry.Register(command.Command{ID: "create", Title: "Create room", Description: "Create a room", Category: "Rooms"})
+	m.registry.Register(command.Command{ID: "direct", Title: "New direct message", Description: "Start a direct chat", Category: "Rooms"})
+	m.registry.Register(command.Command{ID: "redact", Title: "Redact message", Description: "Redact the selected message", Category: "Messages"})
+	m.registry.Register(command.Command{ID: "history", Title: "Fetch more history", Description: "Load earlier messages", Category: "Messages"})
+	m.registry.Register(command.Command{ID: "presence-online", Title: "Online", Description: "Set presence to online", Category: "Presence"})
+	m.registry.Register(command.Command{ID: "presence-unavailable", Title: "Unavailable", Description: "Set presence to unavailable", Category: "Presence"})
+	m.registry.Register(command.Command{ID: "presence-offline", Title: "Offline", Description: "Set presence to offline", Category: "Presence"})
+	m.reload()
+	return m
+}
+
+// Init resumes a stored session or asks for a password.
+func (m Model) Init() tea.Cmd {
+	if m.client.HasToken() {
+		return tea.Batch(m.waitEvents(), m.resumeCmd())
+	}
+	if m.cfg.Account.Homeserver != "" && m.cfg.Account.UserID != "" {
+		return tea.Batch(m.waitEvents(), func() tea.Msg { return askPassword{} })
+	}
+	return m.waitEvents()
+}
+
+func (m Model) waitEvents() tea.Cmd {
+	ch := m.client.Events()
+	return func() tea.Msg {
+		ev, ok := <-ch
+		if !ok {
+			return nil
+		}
+		return ev
+	}
+}
+
+func (m Model) resumeCmd() tea.Cmd {
+	hs, user := m.cfg.Account.Homeserver, m.cfg.Account.UserID
+	return func() tea.Msg {
+		return connectResult{err: m.client.Resume(m.client.Context(), hs, user)}
+	}
+}
+
+func (m Model) loginCmd(password string) tea.Cmd {
+	hs, user := m.cfg.Account.Homeserver, m.cfg.Account.UserID
+	return func() tea.Msg {
+		return connectResult{err: m.client.Login(m.client.Context(), hs, user, password)}
+	}
+}
+
+func (m Model) joinCmd(room string) tea.Cmd {
+	return func() tea.Msg {
+		id, err := m.client.Join(m.client.Context(), room)
+		if err != nil {
+			return matrix.UIEvent{Kind: matrix.EventError, Err: err}
+		}
+		return joined{id: id}
+	}
+}
+
+type joined struct{ id string }
+
+func (m Model) sendCmd(body string) tea.Cmd {
+	room := m.activeID
+	return func() tea.Msg {
+		if err := m.client.Send(m.client.Context(), room, body); err != nil {
+			return matrix.UIEvent{Kind: matrix.EventError, Err: err}
+		}
+		return matrix.UIEvent{Kind: matrix.EventSynced}
+	}
+}
+
+// Update handles keys, sync, and login results.
+func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width = msg.Width
+		m.height = msg.Height
+		return m, nil
+	case tea.KeyMsg:
+		return m.onKey(strings.ToLower(msg.String()), msg)
+	case matrix.UIEvent:
+		m = m.onMatrix(msg)
+		cmds := []tea.Cmd{m.waitEvents()}
+		if msg.Kind == matrix.EventError && errors.Is(msg.Err, matrix.ErrNeedLogin) {
+			next, cmd := m.beginLogin()
+			return next, tea.Batch(cmd, m.waitEvents())
+		}
+		m, read := m.markRead()
+		if read != nil {
+			cmds = append(cmds, read)
+		}
+		return m, tea.Batch(cmds...)
+	case typingPulse:
+		if !m.typingOn || m.focus != focusInput || m.activeID == "" {
+			return m, nil
+		}
+		room := m.activeID
+		return m, tea.Batch(func() tea.Msg {
+			_ = m.client.SetTyping(m.client.Context(), room, true)
+			return nil
+		}, m.armTyping())
+	case connectResult:
+		return m.onConnect(msg)
+	case askPassword:
+		return m.beginLogin()
+	case joined:
+		m.activeID = msg.id
+		m.reload()
+		m.status = m.client.StatusLine()
+		return m.focusComposer()
+	default:
+		if name, ok := chordFromCSIString(fmt.Sprint(msg)); ok {
+			return m.onKey(name, tea.KeyMsg{})
+		}
+	}
+	return m, nil
+}
+
+func (m Model) onConnect(msg connectResult) (tea.Model, tea.Cmd) {
+	if msg.err == nil {
+		m.status = m.client.StatusLine()
+		m.reload()
+		return m, nil
+	}
+	if errors.Is(msg.err, matrix.ErrNeedLogin) {
+		m.status = "not connected"
+		return m.beginLogin()
+	}
+	m.status = msg.err.Error()
+	return m, nil
+}
+
+func (m Model) onMatrix(ev matrix.UIEvent) Model {
+	switch ev.Kind {
+	case matrix.EventError:
+		if ev.Err != nil {
+			if ev.Err == matrix.ErrNeedLogin {
+				m.status = "not connected"
+				return m
+			}
+			m.status = ev.Err.Error()
+		}
+	case matrix.EventStatus:
+		if ev.Text != "" {
+			m.status = ev.Text
+		}
+	case matrix.EventUpgraded:
+		if ev.Text != "" {
+			m.activeID = ev.Text
+			m.focus = focusRooms
+			m.selected = ""
+			m.status = "room upgraded"
+		}
+	default:
+		if line := m.client.StatusLine(); line != "not connected" {
+			m.status = line
+		}
+	}
+	m.reload()
+	return m
+}
+
+func (m Model) onKey(name string, key tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if name == "ctrl+c" {
+		return m, tea.Quit
+	}
+	if matchKey(name, m.cfg.Keybindings.ToggleRoomList) {
+		return m.toggleLeft(), nil
+	}
+	if matchKey(name, m.cfg.Keybindings.ToggleMembers) {
+		return m.toggleRight(), nil
+	}
+	if m.overlay != overlayNone {
+		return m.overlayKey(name, key)
+	}
+	if matchKey(name, m.cfg.Keybindings.CommandPalette) {
+		return m.openPalette()
+	}
+	if m.isSwitcher(name) {
+		return m.openSwitcher()
+	}
+	if matchKey(name, m.cfg.Keybindings.NextRoom) {
+		return m.nextRoom()
+	}
+	if m.focus == focusInput {
+		return m.composerKey(name, key)
+	}
+	switch name {
+	case "q":
+		return m, tea.Quit
+	case "?", "shift+/":
+		return m.openHelp(), nil
+	case "j", "down":
+		m.cursor = move(m.cursor, 1, len(m.flat()))
+		return m, nil
+	case "k", "up":
+		m.cursor = move(m.cursor, -1, len(m.flat()))
+		return m, nil
+	case " ", "space":
+		return m.toggleFold(), nil
+	case "[":
+		return m.moveMessage(-1), nil
+	case "]":
+		return m.moveMessage(1), nil
+	case "enter", "i":
+		return m.openCursor(true)
+	case "tab":
+		return m.focusComposer()
+	}
+	return m, nil
+}
+
+func (m Model) composerKey(name string, key tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch name {
+	case "enter":
+		body := m.input.Value()
+		m.input.SetValue("")
+		room := m.activeID
+		m.typingOn = false
+		stop := m.typingCmd(room, false)
+		if room == "" || strings.TrimSpace(body) == "" {
+			return m, stop
+		}
+		return m, tea.Batch(m.sendCmd(body), stop)
+	case "esc", "tab":
+		room := m.activeID
+		m.typingOn = false
+		m.input.Blur()
+		m.focus = focusRooms
+		return m, m.typingCmd(room, false)
+	}
+	var cmd tea.Cmd
+	m.input, cmd = m.input.Update(key)
+	return m.syncTyping(cmd)
+}
+
+func (m Model) overlayKey(name string, key tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if name == "esc" || (m.overlay == overlayPalette && matchKey(name, m.cfg.Keybindings.CommandPalette)) || (m.overlay == overlaySwitch && m.isSwitcher(name)) || (m.overlay == overlayHelp && (name == "?" || name == "shift+/")) {
+		return m.closeOverlay()
+	}
+	switch m.overlay {
+	case overlayHelp:
+		return m, nil
+	case overlayPalette:
+		return m.paletteKey(name, key)
+	case overlaySwitch:
+		return m.switchKey(name, key)
+	case overlayPrompt:
+		return m.promptKey(name, key)
+	default:
+		return m, nil
+	}
+}
+
+func (m Model) paletteKey(name string, key tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch name {
+	case "up":
+		m.picked = move(m.picked, -1, len(m.commands))
+		return m, nil
+	case "down":
+		m.picked = move(m.picked, 1, len(m.commands))
+		return m, nil
+	case "enter":
+		if m.picked < 0 || m.picked >= len(m.commands) {
+			return m, nil
+		}
+		return m.runCommand(m.commands[m.picked].ID)
+	}
+	var cmd tea.Cmd
+	m.paletteIn, cmd = m.paletteIn.Update(key)
+	m.commands = m.visibleCommands()
+	if m.picked >= len(m.commands) {
+		m.picked = 0
+	}
+	return m, cmd
+}
+
+func (m Model) switchKey(name string, key tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch name {
+	case "up":
+		m.picked = move(m.picked, -1, len(m.switchHit))
+		return m, nil
+	case "down":
+		m.picked = move(m.picked, 1, len(m.switchHit))
+		return m, nil
+	case "enter":
+		if m.picked < 0 || m.picked >= len(m.switchHit) {
+			return m, nil
+		}
+		m.activeID = m.switchHit[m.picked].ID
+		m.reload()
+		m, cmd := m.closeOverlay()
+		m, read := m.markRead()
+		focused, focusCmd := m.focusComposer()
+		return focused, tea.Batch(cmd, focusCmd, read)
+	}
+	var cmd tea.Cmd
+	m.switchIn, cmd = m.switchIn.Update(key)
+	m.switchHit = matrix.FilterRooms(m.rooms, m.switchIn.Value())
+	if m.picked >= len(m.switchHit) {
+		m.picked = 0
+	}
+	return m, cmd
+}
+
+func (m Model) promptKey(name string, key tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if name == "enter" {
+		value := strings.TrimSpace(m.promptIn.Value())
+		m.promptIn.SetValue("")
+		return m.submitPrompt(value)
+	}
+	var cmd tea.Cmd
+	m.promptIn, cmd = m.promptIn.Update(key)
+	return m, cmd
+}
+
+func (m Model) submitPrompt(value string) (tea.Model, tea.Cmd) {
+	if value == "" {
+		return m, nil
+	}
+	switch m.prompt {
+	case promptServer:
+		m.cfg.Account.Homeserver = value
+		if err := m.cfg.Save(); err != nil {
+			m.status = err.Error()
+		}
+		return m.beginLogin()
+	case promptUser:
+		m.cfg.Account.UserID = value
+		if err := m.cfg.Save(); err != nil {
+			m.status = err.Error()
+		}
+		return m.beginLogin()
+	case promptPassword:
+		m, cmd := m.closeOverlay()
+		m.status = "logging in"
+		return m, tea.Batch(cmd, m.loginCmd(value))
+	case promptJoin:
+		m, cmd := m.closeOverlay()
+		m.status = "joining"
+		return m, tea.Batch(cmd, m.joinCmd(value))
+	case promptTarget, promptRoom, promptName:
+		return m.submitAction(value)
+	default:
+		return m.closeOverlay()
+	}
+}
+
+func (m Model) runCommand(id string) (tea.Model, tea.Cmd) {
+	switch id {
+	case "login":
+		return m.beginLogin()
+	case "join":
+		if !m.client.HasToken() {
+			m.overlay = overlayNone
+			m.status = "not connected"
+			return m, nil
+		}
+		return m.openPrompt(promptJoin, "Room ID or alias")
+	case "leave":
+		return m.runRoom("left", func(ctx context.Context, room string) error { return m.client.Leave(ctx, room) })
+	case "forget":
+		return m.runRoom("forgot", func(ctx context.Context, room string) error { return m.client.Forget(ctx, room) })
+	case "invite":
+		return m.ask(promptTarget, "invite", "User ID")
+	case "kick":
+		return m.ask(promptTarget, "kick", "User ID")
+	case "ban":
+		return m.ask(promptTarget, "ban", "User ID")
+	case "knock":
+		return m.ask(promptRoom, "knock", "Room ID or alias")
+	case "create":
+		return m.ask(promptName, "create", "Room name")
+	case "direct":
+		return m.ask(promptTarget, "direct", "User ID")
+	case "redact":
+		return m.redactSelected()
+	case "history":
+		return m.fetchHistory()
+	case "presence-online", "presence-unavailable", "presence-offline":
+		presence := strings.TrimPrefix(id, "presence-")
+		m.overlay = overlayNone
+		m.status = presence
+		return m, m.presenceCmd(presence)
+	case "toggle-left":
+		m.overlay = overlayNone
+		return m.toggleLeft(), nil
+	case "toggle-right":
+		m.overlay = overlayNone
+		return m.toggleRight(), nil
+	case "quit":
+		return m, tea.Quit
+	default:
+		return m, nil
+	}
+}
+
+func (m Model) beginLogin() (tea.Model, tea.Cmd) {
+	if strings.TrimSpace(m.cfg.Account.Homeserver) == "" {
+		return m.openPrompt(promptServer, "Homeserver")
+	}
+	if strings.TrimSpace(m.cfg.Account.UserID) == "" {
+		return m.openPrompt(promptUser, "User ID (@user:server)")
+	}
+	return m.openPrompt(promptPassword, "Password")
+}
+
+func (m Model) openPrompt(kind promptKind, title string) (tea.Model, tea.Cmd) {
+	m.overlay = overlayPrompt
+	m.prompt = kind
+	m.promptIn.Placeholder = title
+	m.promptIn.SetValue("")
+	m.promptIn.EchoMode = textinput.EchoNormal
+	if kind == promptPassword {
+		m.promptIn.EchoMode = textinput.EchoPassword
+	}
+	return m, m.promptIn.Focus()
+}
+
+func (m Model) openPalette() (tea.Model, tea.Cmd) {
+	m.overlay = overlayPalette
+	m.picked = 0
+	m.paletteIn.SetValue("")
+	m.commands = m.visibleCommands()
+	return m, m.paletteIn.Focus()
+}
+
+func (m Model) openSwitcher() (tea.Model, tea.Cmd) {
+	m.overlay = overlaySwitch
+	m.picked = 0
+	m.switchIn.SetValue("")
+	m.switchHit = matrix.FilterRooms(m.rooms, "")
+	return m, m.switchIn.Focus()
+}
+
+func (m Model) openHelp() Model {
+	m.overlay = overlayHelp
+	return m
+}
+
+func (m Model) closeOverlay() (Model, tea.Cmd) {
+	m.overlay = overlayNone
+	m.prompt = promptNone
+	m.paletteIn.Blur()
+	m.switchIn.Blur()
+	m.promptIn.Blur()
+	m.action = ""
+	m.promptIn.EchoMode = textinput.EchoNormal
+	m.promptIn.SetValue("")
+	return m, nil
+}
+
+func (m Model) focusComposer() (Model, tea.Cmd) {
+	m.focus = focusInput
+	return m, m.input.Focus()
+}
+
+func (m Model) toggleLeft() Model {
+	m.cfg.UI.ShowRoomList = !m.cfg.UI.ShowRoomList
+	if err := m.cfg.Save(); err != nil {
+		m.status = err.Error()
+	}
+	return m
+}
+
+func (m Model) toggleRight() Model {
+	m.cfg.UI.ShowMembers = !m.cfg.UI.ShowMembers
+	if err := m.cfg.Save(); err != nil {
+		m.status = err.Error()
+	}
+	return m
+}
+
+func (m Model) toggleFold() Model {
+	line, ok := m.cursorLine()
+	if !ok || !line.CanFold {
+		return m
+	}
+	if m.folded == nil {
+		m.folded = map[string]bool{}
+	}
+	if m.folded[line.RoomID] {
+		delete(m.folded, line.RoomID)
+	} else {
+		m.folded[line.RoomID] = true
+	}
+	edges, err := m.client.SpaceChildren()
+	if err != nil {
+		m.status = err.Error()
+		return m
+	}
+	m.lines = matrix.BuildSidebar(m.rooms, edges).Lines(m.folded)
+	return m
+}
+
+func (m Model) cursorLine() (matrix.Line, bool) {
+	n := 0
+	for _, line := range m.lines {
+		if !line.Selectable() {
+			continue
+		}
+		if n == m.cursor {
+			return line, true
+		}
+		n++
+	}
+	return matrix.Line{}, false
+}
+
+func (m Model) nextRoom() (Model, tea.Cmd) {
+	flat := m.flat()
+	if len(flat) == 0 {
+		return m, nil
+	}
+	m.cursor = (m.cursor + 1) % len(flat)
+	return m.openCursor(false)
+}
+
+func (m Model) openCursor(composer bool) (Model, tea.Cmd) {
+	flat := m.flat()
+	if m.cursor < 0 || m.cursor >= len(flat) {
+		return m, nil
+	}
+	m.activeID = flat[m.cursor].ID
+	m.reload()
+	m, read := m.markRead()
+	if composer {
+		focused, cmd := m.focusComposer()
+		return focused, tea.Batch(cmd, read)
+	}
+	return m, read
+}
+
+func (m *Model) reload() {
+	rooms, err := m.client.Rooms()
+	if err != nil {
+		m.status = err.Error()
+		return
+	}
+	m.rooms = rooms
+	edges, err := m.client.SpaceChildren()
+	if err != nil {
+		m.status = err.Error()
+		return
+	}
+	m.lines = matrix.BuildSidebar(rooms, edges).Lines(m.folded)
+	flat := m.flat()
+	prev := m.activeID
+	found := -1
+	for i, room := range flat {
+		if room.ID == m.activeID {
+			found = i
+			break
+		}
+	}
+	if found < 0 && len(flat) > 0 {
+		found = 0
+		m.activeID = flat[0].ID
+	}
+	if found < 0 {
+		m.activeID = ""
+		m.cursor = 0
+		m.loadActive(prev)
+		return
+	}
+	m.cursor = found
+	m.loadActive(prev)
+}
+
+func (m *Model) loadActive(prev string) {
+	if m.activeID != prev {
+		m.readSent = ""
+		m.selected = ""
+		m.typingOn = false
+	}
+	follow := m.selected == "" || m.activeID != prev
+	if !follow {
+		for i, msg := range m.messages {
+			if msg.EventID == m.selected && i == len(m.messages)-1 {
+				follow = true
+				break
+			}
+		}
+	}
+	if m.activeID == "" {
+		m.messages = nil
+		m.members = nil
+		m.receipts = nil
+		m.power = storage.Power{}
+		m.successor = ""
+		m.selected = ""
+		return
+	}
+	m.messages, _ = m.client.Messages(m.activeID)
+	m.members, _ = m.client.Members(m.activeID)
+	m.receipts, _ = m.client.DB().Receipts(m.activeID)
+	m.power, _ = m.client.DB().Power(m.activeID)
+	m.successor = ""
+	for _, room := range m.rooms {
+		if room.ID == m.activeID {
+			m.successor = room.Successor
+			break
+		}
+	}
+	found := false
+	for _, msg := range m.messages {
+		if msg.EventID == m.selected {
+			found = true
+			break
+		}
+	}
+	if follow || !found {
+		if n := len(m.messages); n > 0 {
+			m.selected = m.messages[n-1].EventID
+		} else {
+			m.selected = ""
+		}
+	}
+}
+
+func (m Model) flat() []storage.Room {
+	byID := make(map[string]storage.Room, len(m.rooms))
+	for _, room := range m.rooms {
+		byID[room.ID] = room
+	}
+	var out []storage.Room
+	for _, line := range m.lines {
+		if !line.Selectable() {
+			continue
+		}
+		if room, ok := byID[line.RoomID]; ok {
+			out = append(out, room)
+		}
+	}
+	return out
+}
+
+func (m Model) isSwitcher(name string) bool {
+	return matchKey(name, m.cfg.Keybindings.QuickSwitcher) || name == "cmd+k" || name == "super+k"
+}
+
+func matchKey(name, binding string) bool {
+	return binding != "" && strings.EqualFold(name, binding)
+}
+
+func move(cur, delta, n int) int {
+	if n <= 0 {
+		return 0
+	}
+	next := cur + delta
+	if next < 0 {
+		return n - 1
+	}
+	if next >= n {
+		return 0
+	}
+	return next
+}
+
+// View draws the three columns, or an overlay on top of them.
+func (m Model) View() string {
+	if m.width == 0 || m.height == 0 {
+		return "nurimat\n" + m.status
+	}
+	main := m.mainView()
+	if m.overlay == overlayNone {
+		return main
+	}
+	box := m.overlayView()
+	return lipgloss.Place(m.width, m.height, lipgloss.Center, lipgloss.Center, box)
+}
+
+func (m Model) mainView() string {
+	leftW, centerW, rightW, bodyH := m.columns()
+	parts := make([]string, 0, 3)
+	if leftW > 0 {
+		parts = append(parts, ui.Pane(m.leftBody(leftW, bodyH), leftW, bodyH, m.theme.Border, m.theme.Background, m.theme.Foreground))
+	}
+	parts = append(parts, ui.Pane(m.centerBody(centerW, bodyH), centerW, bodyH, m.theme.Border, m.theme.Background, m.theme.Foreground))
+	if rightW > 0 {
+		parts = append(parts, ui.Pane(m.rightBody(rightW, bodyH), rightW, bodyH, m.theme.Border, m.theme.Background, m.theme.Foreground))
+	}
+	body := lipgloss.JoinHorizontal(lipgloss.Top, parts...)
+	status := m.styles.Status.Width(m.width).Render(ui.Fit(m.status, m.width))
+	return lipgloss.JoinVertical(lipgloss.Left, body, status)
+}
+
+func (m Model) columns() (left, center, right, bodyH int) {
+	bodyH = m.height - 1
+	if bodyH < 1 {
+		bodyH = 1
+	}
+	total := m.width
+	if total < 1 {
+		return 0, 1, 0, bodyH
+	}
+	if m.cfg.UI.ShowRoomList {
+		left = m.cfg.UI.RoomListWidth
+	}
+	if m.cfg.UI.ShowMembers {
+		right = m.cfg.UI.MemberListWidth
+	}
+	center = total - left - right
+	if center < 10 {
+		need := 10 - center
+		if right >= need {
+			right -= need
+			need = 0
+		} else {
+			need -= right
+			right = 0
+		}
+		if need > 0 {
+			if left > need {
+				left -= need
+			} else {
+				left = 0
+			}
+		}
+		center = total - left - right
+	}
+	if center < 1 {
+		center = 1
+	}
+	return left, center, right, bodyH
+}
+
+func inner(outer int) int {
+	if outer >= 3 {
+		return outer - 2
+	}
+	if outer < 1 {
+		return 1
+	}
+	return outer
+}
+
+func (m Model) leftBody(outerW, outerH int) string {
+	w, h := inner(outerW), inner(outerH)
+	var rows []string
+	selectable := 0
+	cursorRow := 0
+	for _, line := range m.lines {
+		text := ui.Fit(line.Text, w)
+		switch line.Kind {
+		case matrix.LineHeader:
+			rows = append(rows, m.styles.Header.Render(text))
+		case matrix.LineGap:
+			rows = append(rows, ui.Fit("", w))
+		case matrix.LineDim:
+			rows = append(rows, m.styles.Dim.Render(text))
+		default:
+			if line.Selectable() && selectable == m.cursor {
+				text = m.styles.Selected.Render(text)
+				cursorRow = len(rows)
+			} else if line.Kind == matrix.LineSpace {
+				text = m.styles.Header.Render(text)
+			}
+			if line.Selectable() {
+				selectable++
+			}
+			rows = append(rows, text)
+		}
+	}
+	if h > 0 && len(rows) > h {
+		start := 0
+		if cursorRow >= h {
+			start = cursorRow - h + 1
+		}
+		if start > len(rows)-h {
+			start = len(rows) - h
+		}
+		rows = rows[start:]
+	}
+	return ui.Lines(rows, w, h)
+}
+
+func (m Model) rightBody(outerW, outerH int) string {
+	w, h := inner(outerW), inner(outerH)
+	rows := []string{m.styles.Header.Render(ui.Fit("Members", w))}
+	if len(m.members) == 0 {
+		rows = append(rows, m.styles.Dim.Render(ui.Fit("  —", w)))
+	}
+	for _, mem := range m.members {
+		label := matrix.PresenceMark(mem.Presence) + matrix.SenderLabel(mem.DisplayName, mem.UserID)
+		rows = append(rows, m.presenceStyle(mem.Presence).Render(ui.Fit(label, w)))
+	}
+	return ui.Lines(rows, w, h)
+}
+
+func (m Model) centerBody(outerW, outerH int) string {
+	w, h := inner(outerW), inner(outerH)
+	title := "not connected"
+	if m.activeID != "" {
+		title = m.roomTitle()
+	}
+	rows := []string{m.styles.Title.Render(ui.Fit(title, w))}
+	typing := m.typingText()
+	reserved := 2
+	if typing != "" {
+		reserved = 3
+	}
+	msgH := h - reserved
+	if msgH < 0 {
+		msgH = 0
+	}
+	lines := m.messageLines()
+	sel := m.messageIndex()
+	if msgH > 0 {
+		start := 0
+		if len(lines) > msgH {
+			start = sel - msgH + 1
+			if start < 0 {
+				start = 0
+			}
+			if start > len(lines)-msgH {
+				start = len(lines) - msgH
+			}
+		}
+		end := start + msgH
+		if end > len(lines) {
+			end = len(lines)
+		}
+		for i := start; i < end; i++ {
+			text := lines[i]
+			if i == sel {
+				text = "› " + text
+			}
+			text = ui.Fit(text, w)
+			if i == sel {
+				text = m.styles.Selected.Render(text)
+			}
+			rows = append(rows, text)
+		}
+		for len(rows) < h-reserved+1 {
+			rows = append(rows, ui.Fit("", w))
+		}
+	}
+	if typing != "" {
+		rows = append(rows, m.styles.Dim.Render(ui.Fit(typing, w)))
+	}
+	input := m.input
+	input.Width = w
+	if m.focus != focusInput {
+		input.Blur()
+	}
+	rows = append(rows, ui.Fit(input.View(), w))
+	return ui.Lines(rows, w, h)
+}
+
+func (m Model) roomTitle() string {
+	for _, room := range m.rooms {
+		if room.ID == m.activeID {
+			label := matrix.RoomLabel(room)
+			if m.successor != "" {
+				label += " · upgraded"
+			}
+			return label
+		}
+	}
+	return m.activeID
+}
+
+func (m Model) messageLines() []string {
+	if len(m.messages) == 0 {
+		return nil
+	}
+	names := map[string]string{}
+	for _, mem := range m.members {
+		names[mem.UserID] = mem.DisplayName
+	}
+	readers := map[string][]string{}
+	self := m.client.UserID()
+	for _, receipt := range m.receipts {
+		if receipt.UserID == self {
+			continue
+		}
+		readers[receipt.EventID] = append(readers[receipt.EventID], matrix.SenderLabel(names[receipt.UserID], receipt.UserID))
+	}
+	out := make([]string, len(m.messages))
+	for i, msg := range m.messages {
+		label := matrix.SenderLabel(names[msg.Sender], msg.Sender)
+		line := label + ": " + msg.Body
+		if m.cfg.UI.MessageStyle {
+			line = matrix.RenderLine(label, msg.Body, msg.MsgType)
+		}
+		out[i] = line + matrix.ReceiptSuffix(readers[msg.EventID])
+	}
+	return out
+}
+
+func (m Model) overlayView() string {
+	switch m.overlay {
+	case overlayHelp:
+		return m.helpBox()
+	case overlayPalette:
+		return m.listBox("Commands", m.paletteIn, commandTitles(m.commands), m.picked)
+	case overlaySwitch:
+		return m.listBox("Jump", m.switchIn, roomTitles(m.switchHit), m.picked)
+	case overlayPrompt:
+		return m.promptBox()
+	default:
+		return ""
+	}
+}
+
+func (m Model) helpBox() string {
+	k := m.cfg.Keybindings
+	lines := []string{
+		"Keys",
+		"",
+		formatKeyLine(k.ToggleRoomList, "hide the left sidebar"),
+		formatKeyLine(k.ToggleMembers, "hide the right sidebar"),
+		formatKeyLine(k.CommandPalette, "command palette"),
+		formatKeyLine(k.QuickSwitcher+"  cmd+k", "quick switcher"),
+		formatKeyLine("?", "this help"),
+		formatKeyLine("q", "quit"),
+		formatKeyLine(k.NextRoom, "next room"),
+		formatKeyLine("j / k", "move in the room list"),
+		formatKeyLine("space", "fold or unfold the selected space"),
+		formatKeyLine("[ / ]", "select a message"),
+		formatKeyLine("enter", "open a room, or send"),
+		"",
+		"Esc closes this overlay.",
+	}
+	return m.styles.Overlay.Width(52).Render(strings.Join(lines, "\n"))
+}
+
+func (m Model) promptBox() string {
+	title := m.promptIn.Placeholder
+	in := m.promptIn
+	in.Width = 46
+	body := title + "\n\n" + in.View() + "\n\nEnter to continue · Esc to cancel"
+	return m.styles.Overlay.Width(52).Render(body)
+}
+
+func (m Model) listBox(title string, input textinput.Model, items []string, picked int) string {
+	in := input
+	in.Width = 46
+	var b strings.Builder
+	b.WriteString(title)
+	b.WriteString("\n\n")
+	b.WriteString(in.View())
+	b.WriteString("\n\n")
+	if len(items) == 0 {
+		b.WriteString(m.styles.Dim.Render("nothing matches"))
+	}
+	limit := len(items)
+	if limit > 10 {
+		limit = 10
+	}
+	start := 0
+	if picked >= limit {
+		start = picked - limit + 1
+	}
+	for i := start; i < len(items) && i < start+limit; i++ {
+		line := ui.Fit(items[i], 46)
+		if i == picked {
+			line = m.styles.OverlayOn.Render(line)
+		}
+		if i > start || len(items) > 0 {
+			b.WriteByte('\n')
+		}
+		b.WriteString(line)
+	}
+	b.WriteString("\n\nEsc closes")
+	return m.styles.Overlay.Width(52).Render(b.String())
+}
+
+func commandTitles(cmds []command.Command) []string {
+	out := make([]string, len(cmds))
+	for i, c := range cmds {
+		out[i] = c.Title
+	}
+	return out
+}
+
+func roomTitles(rooms []storage.Room) []string {
+	out := make([]string, len(rooms))
+	for i, room := range rooms {
+		out[i] = matrix.RoomLabel(room)
+	}
+	return out
+}
+
+// BuiltinThemesDir finds the shipped themes directory.
+func BuiltinThemesDir() string {
+	candidates := []string{"themes", filepath.Join("..", "themes")}
+	if exe, err := os.Executable(); err == nil {
+		candidates = append([]string{
+			filepath.Join(filepath.Dir(exe), "themes"),
+			filepath.Join(filepath.Dir(exe), "..", "themes"),
+		}, candidates...)
+	}
+	for _, c := range candidates {
+		if st, err := os.Stat(c); err == nil && st.IsDir() {
+			return c
+		}
+	}
+	return "themes"
+}

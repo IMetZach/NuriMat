@@ -1,0 +1,217 @@
+// Copyright (C) 2026 NuriNet contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package config
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/knadh/koanf/parsers/toml"
+	"github.com/knadh/koanf/providers/file"
+	"github.com/knadh/koanf/v2"
+)
+
+// Config is the nurimat application configuration. The password is never a field.
+type Config struct {
+	UI          UIConfig    `koanf:"ui"`
+	Keybindings Keybindings `koanf:"keybindings"`
+	Account     Account     `koanf:"account"`
+	Features    Features    `koanf:"features"`
+	ConfigDir   string      `koanf:"-"`
+	SharedDir   string      `koanf:"-"`
+	Path        string      `koanf:"-"`
+}
+
+// UIConfig is the terminal layout.
+type UIConfig struct {
+	Theme           string `koanf:"theme"`
+	RoomListWidth   int    `koanf:"room_list_width"`
+	MemberListWidth int    `koanf:"member_list_width"`
+	ShowRoomList    bool   `koanf:"show_room_list"`
+	ShowMembers     bool   `koanf:"show_members"`
+	MessageStyle    bool   `koanf:"message_style"`
+}
+
+// Keybindings are the global chords. Values are Bubble Tea key names.
+type Keybindings struct {
+	CommandPalette string `koanf:"command_palette"`
+	QuickSwitcher  string `koanf:"quick_switcher"`
+	ToggleRoomList string `koanf:"toggle_room_list"`
+	ToggleMembers  string `koanf:"toggle_members"`
+	NextRoom       string `koanf:"next_room"`
+}
+
+// Account identifies the homeserver. Password is prompted and stored only as an access token.
+type Account struct {
+	Homeserver string `koanf:"homeserver"`
+	UserID     string `koanf:"user_id"`
+	DeviceName string `koanf:"device_name"`
+}
+
+// Features records later-phase switches. Phase 0 does not turn encryption on.
+type Features struct {
+	Encryption bool `koanf:"encryption"`
+	Typing     bool `koanf:"typing"`
+	Receipts   bool `koanf:"receipts"`
+}
+
+// Default returns phase 0 defaults.
+func Default() Config {
+	return Config{
+		UI: UIConfig{
+			Theme:           "monokai-neon",
+			RoomListWidth:   30,
+			MemberListWidth: 24,
+			ShowRoomList:    true,
+			ShowMembers:     true,
+			MessageStyle:    true,
+		},
+		Keybindings: Keybindings{
+			CommandPalette: "ctrl+p",
+			QuickSwitcher:  "ctrl+k",
+			ToggleRoomList: "ctrl+b",
+			ToggleMembers:  "ctrl+shift+b",
+			NextRoom:       "ctrl+n",
+		},
+		Account: Account{DeviceName: "nurimat"},
+		Features: Features{
+			Encryption: true,
+			Typing:     true,
+			Receipts:   true,
+		},
+	}
+}
+
+// XDGConfigHome returns $XDG_CONFIG_HOME or ~/.config.
+func XDGConfigHome() string {
+	if v := os.Getenv("XDG_CONFIG_HOME"); v != "" {
+		return v
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ".config"
+	}
+	return filepath.Join(home, ".config")
+}
+
+// XDGStateHome returns $XDG_STATE_HOME or ~/.local/state.
+func XDGStateHome() string {
+	if v := os.Getenv("XDG_STATE_HOME"); v != "" {
+		return v
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ".local/state"
+	}
+	return filepath.Join(home, ".local", "state")
+}
+
+// XDGCacheHome returns $XDG_CACHE_HOME or ~/.cache.
+func XDGCacheHome() string {
+	if v := os.Getenv("XDG_CACHE_HOME"); v != "" {
+		return v
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return ".cache"
+	}
+	return filepath.Join(home, ".cache")
+}
+
+// AppConfigDir is ~/.config/nurimat.
+func AppConfigDir() string { return filepath.Join(XDGConfigHome(), "nurimat") }
+
+// SharedConfigDir is ~/.config/nuri.
+func SharedConfigDir() string { return filepath.Join(XDGConfigHome(), "nuri") }
+
+// AppStateDir is ~/.local/state/nurimat.
+func AppStateDir() string { return filepath.Join(XDGStateHome(), "nurimat") }
+
+// AppCacheDir is ~/.cache/nurimat.
+func AppCacheDir() string { return filepath.Join(XDGCacheHome(), "nurimat") }
+
+// Load reads config.toml. A missing file yields defaults.
+func Load() (Config, error) {
+	cfg := Default()
+	cfg.ConfigDir = AppConfigDir()
+	cfg.SharedDir = SharedConfigDir()
+	cfg.Path = filepath.Join(cfg.ConfigDir, "config.toml")
+
+	if _, err := os.Stat(cfg.Path); err == nil {
+		k := koanf.New(".")
+		if err := k.Load(file.Provider(cfg.Path), toml.Parser()); err != nil {
+			return cfg, fmt.Errorf("load config %s: %w", cfg.Path, err)
+		}
+		if err := k.Unmarshal("", &cfg); err != nil {
+			return cfg, fmt.Errorf("unmarshal config: %w", err)
+		}
+	}
+	cfg.applyDefaults()
+	cfg.ConfigDir = AppConfigDir()
+	cfg.SharedDir = SharedConfigDir()
+	cfg.Path = filepath.Join(cfg.ConfigDir, "config.toml")
+	return cfg, nil
+}
+
+func (c *Config) applyDefaults() {
+	if c.UI.Theme == "" {
+		c.UI.Theme = "monokai-neon"
+	}
+	if c.UI.RoomListWidth <= 0 {
+		c.UI.RoomListWidth = 30
+	}
+	if c.UI.MemberListWidth <= 0 {
+		c.UI.MemberListWidth = 24
+	}
+	if c.Keybindings.CommandPalette == "" {
+		c.Keybindings.CommandPalette = "ctrl+p"
+	}
+	if c.Keybindings.QuickSwitcher == "" {
+		c.Keybindings.QuickSwitcher = "ctrl+k"
+	}
+	if c.Keybindings.ToggleRoomList == "" {
+		c.Keybindings.ToggleRoomList = "ctrl+b"
+	}
+	if c.Keybindings.ToggleMembers == "" {
+		c.Keybindings.ToggleMembers = "ctrl+shift+b"
+	}
+	if c.Keybindings.NextRoom == "" {
+		c.Keybindings.NextRoom = "ctrl+n"
+	}
+	if c.Account.DeviceName == "" {
+		c.Account.DeviceName = "nurimat"
+	}
+}
+
+// Save writes the known fields to config.toml. It never writes a password.
+func (c Config) Save() error {
+	if c.Path == "" {
+		return fmt.Errorf("config path is empty")
+	}
+	if err := os.MkdirAll(filepath.Dir(c.Path), 0o755); err != nil {
+		return err
+	}
+	var b strings.Builder
+	b.WriteString("# NuriMat configuration. The password is never stored here.\n\n")
+	fmt.Fprintf(&b, "[ui]\ntheme = %q\nroom_list_width = %d\nmember_list_width = %d\nshow_room_list = %t\nshow_members = %t\nmessage_style = %t\n\n",
+		c.UI.Theme, c.UI.RoomListWidth, c.UI.MemberListWidth, c.UI.ShowRoomList, c.UI.ShowMembers, c.UI.MessageStyle)
+	fmt.Fprintf(&b, "[keybindings]\ncommand_palette = %q\nquick_switcher = %q\ntoggle_room_list = %q\ntoggle_members = %q\nnext_room = %q\n\n",
+		c.Keybindings.CommandPalette, c.Keybindings.QuickSwitcher, c.Keybindings.ToggleRoomList, c.Keybindings.ToggleMembers, c.Keybindings.NextRoom)
+	fmt.Fprintf(&b, "[account]\nhomeserver = %q\nuser_id = %q\ndevice_name = %q\n\n",
+		c.Account.Homeserver, c.Account.UserID, c.Account.DeviceName)
+	fmt.Fprintf(&b, "[features]\nencryption = %t\ntyping = %t\nreceipts = %t\n",
+		c.Features.Encryption, c.Features.Typing, c.Features.Receipts)
+	return os.WriteFile(c.Path, []byte(b.String()), 0o644)
+}
+
+// ThemeSearchPaths returns directories searched for theme files.
+func (c Config) ThemeSearchPaths(builtin string) []string {
+	return []string{
+		filepath.Join(c.ConfigDir, "themes"),
+		filepath.Join(c.SharedDir, "themes"),
+		builtin,
+	}
+}

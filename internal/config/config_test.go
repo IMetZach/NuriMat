@@ -1,0 +1,91 @@
+// Copyright (C) 2026 NuriNet contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestDefaultsWhenMissing(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "config"))
+	t.Setenv("XDG_STATE_HOME", filepath.Join(dir, "state"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(dir, "cache"))
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.UI.Theme != "monokai-neon" || cfg.UI.RoomListWidth != 30 || cfg.UI.MemberListWidth != 24 {
+		t.Fatalf("ui defaults: %+v", cfg.UI)
+	}
+	if !cfg.UI.ShowRoomList || !cfg.UI.ShowMembers || !cfg.UI.MessageStyle {
+		t.Fatalf("visibility defaults: %+v", cfg.UI)
+	}
+	if cfg.Keybindings.QuickSwitcher != "ctrl+k" || cfg.Keybindings.ToggleMembers != "ctrl+shift+b" {
+		t.Fatalf("keys: %+v", cfg.Keybindings)
+	}
+	if cfg.Account.DeviceName != "nurimat" {
+		t.Fatalf("device name: %q", cfg.Account.DeviceName)
+	}
+}
+
+func TestPartialFileKeepsDefaults(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "config"))
+	path := filepath.Join(AppConfigDir(), "config.toml")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("[ui]\ntheme = \"other\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.UI.Theme != "other" {
+		t.Fatalf("theme: %q", cfg.UI.Theme)
+	}
+	if !cfg.UI.ShowRoomList || cfg.UI.RoomListWidth != 30 || cfg.Keybindings.CommandPalette != "ctrl+p" {
+		t.Fatalf("defaults overwritten: %+v %+v", cfg.UI, cfg.Keybindings)
+	}
+}
+
+func TestSaveOmitsPassword(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(dir, "config"))
+	path := filepath.Join(AppConfigDir(), "config.toml")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("password = \"secret\"\n\n[account]\nhomeserver = \"https://matrix.example.org\"\nuser_id = \"@user:example.org\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.UI.ShowMembers = false
+	if err := cfg.Save(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(got), "secret") || strings.Contains(string(got), "password =") {
+		t.Fatalf("password leaked into config:\n%s", got)
+	}
+	again, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.UI.ShowMembers || again.Account.UserID != "@user:example.org" {
+		t.Fatalf("round trip: %+v", again)
+	}
+}
