@@ -12,6 +12,7 @@ var IDs = []string{
 	"toggle-left",
 	"toggle-right",
 	"quit",
+	"reload",
 	"leave",
 	"forget",
 	"invite",

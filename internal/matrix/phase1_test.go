@@ -70,6 +70,10 @@ func TestAddDirectRoom(t *testing.T) {
 	if len(got["@ada:example.org"]) != 1 {
 		t.Fatal(got)
 	}
+	got = RemoveDirectRoom(got, "!dm:example.org")
+	if len(got) != 0 {
+		t.Fatal(got)
+	}
 }
 
 func TestUpgradedRoomRefusesSend(t *testing.T) {

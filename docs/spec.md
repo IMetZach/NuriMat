@@ -43,7 +43,7 @@ The password is prompted in the terminal. The access token and `device_id` are s
 - The `next_batch` token is stored and sent as `since` on the next run
 - `m.room.name`, then `m.room.canonical_alias`. A direct chat with neither uses the other member's display name, or their user id localpart. Anything else falls back to the room id
 - `m.room.member` for display names and the member sidebar
-- `m.direct` account data. Rooms in that map are direct messages. Every other joined room is a group chat until it is known to sit inside a space
+- `m.direct` account data marks joined rooms as direct messages. A room id in that list is not created on its own. Every other joined room is a group chat until it is known to sit inside a space
 - `m.room.create` with `type: m.space` marks a space
 - `m.space.child` and `m.space.parent` build the space tree. Joined channels and subspaces are listed under that space, not in the group-chat band
 - `POST /_matrix/client/v3/join/{roomIdOrAlias}`
@@ -57,7 +57,7 @@ The password is prompted in the terminal. The access token and `device_id` are s
 ## Phase 1
 
 - `POST /_matrix/client/v3/createRoom` for a normal room (`private_chat`) and for a direct chat (`is_direct`, invite, preset `trusted_private_chat`)
-- `PUT /_matrix/client/v3/user/{userId}/account_data/m.direct` after creating a direct chat. The stored `m.direct` map is read first so the new room is added to it
+- `PUT /_matrix/client/v3/user/{userId}/account_data/m.direct` after creating a direct chat, and again when leaving one so the room is removed. The stored `m.direct` map is read first
 - `POST /_matrix/client/v3/rooms/{roomId}/leave`, `POST .../forget`, `POST .../invite`, `POST .../kick`, `POST .../ban`
 - `POST /_matrix/client/v3/knock/{roomIdOrAlias}`
 - `PUT /_matrix/client/v3/presence/{userId}/status` for `online`, `unavailable`, and `offline`. `m.presence` from `/sync` is shown beside each member
@@ -71,7 +71,7 @@ The password is prompted in the terminal. The access token and `device_id` are s
 
 ## Phase 2
 
-- `m.replace` updates the target line. The edit event is not a second line. `m.new_content` supplies the new text
+- `m.replace` updates the target line. The edit event is not a second line. `m.new_content` supplies the new text, and the line is marked `(edited)`. The `* ` fallback is not shown
 - A rich reply (`m.in_reply_to` that is not a thread fallback) quotes the parent on the same line and drops the `> ` fallback. Thread replies (`m.thread`) stay out of the main buffer. Open thread in the palette shows that sub-buffer, and sending from there includes the thread relation
 - `m.reaction` annotations show as a count on the target. React in the palette sends the key, or redacts it when this account already sent that key
 - A new message from someone else bumps that room's unread count. `m.mentions`, the account's user id, or `@room` highlights the line and the room. Opening the room clears the badge

@@ -1,39 +1,58 @@
 # NuriMat
 
-NuriMat is the Matrix client in the NuriNet suite. It runs in the terminal: a room list, the open chat, and the people in that room.
-
-You log in with a password, or with SSO when the homeserver offers it. The password is never written to the config file. Joined rooms stay in sync. Direct messages and group chats sit in their own bands, and each space is a tree of its channels.
-
-The checklist is [nurimat.PLAN.md](nurimat.PLAN.md). The calls this binary makes are [docs/spec.md](docs/spec.md).
+A Matrix client for the terminal, from the NuriNet suite. You get a room list, the conversation, and the people in that room.
 
 NuriMat is released under GPL-3.0-or-later. See [LICENSE](LICENSE).
 
-## Chat
+### Features
 
-- Send text, emotes (`/me `), and notices (`/notice `).
-- Edits replace a line. Replies quote the parent. Reactions show a count. A thread opens in its own buffer.
-- A code block is drawn as a frame. The language is on the frame when the message names one.
-- Images, files, audio, video, locations, and stickers show their text label. Upload and download use a local path.
-- Unread counts and mentions show on the room list. Presence, typing, and read receipts show in the room.
+**Themable**
 
-## Rooms and people
+Colors come from a theme. NuriMat ships with monokai-neon, and you can add your own theme file.
 
-- The command palette (`Ctrl+P`) creates, joins, leaves, and forgets rooms, and invites, kicks, or bans people.
-- Kick, ban, ignore, verify, and mutual rooms search the people in the open room.
-- The quick switcher (`Ctrl+K`) lists joined chats and skips space names.
-- A cyan diamond marks an encrypted room. A yellow diamond marks a favourite.
+**Easy to configure**
 
-## Encryption
+One config file is enough, and a missing file still starts. The password is asked in the terminal and is never written into that file. Keys can be changed there too.
 
-Encrypted rooms are decrypted with Megolm. The palette sets up recovery, unlocks a recovery key, and compares SAS emoji. A message from a device that is not cross-signed is marked untrusted, and room keys are withheld from those devices. A changed cross-signing key is shown on the status line.
+**URL grabber**
 
-## Files NuriMat writes
+Save the links posted in a chat to a text file, one file per room. It stays off until you turn it on for that chat, or for every chat.
 
-Toggle URL grabber saves new `http` and `https` links from the open chat into `$HOME/NuriNet/NuriMat/<channel>.txt`. It is off until that chat, or `[features] url_grabber`, turns it on. The status line says when the open chat is grabbing.
+**Save messages**
 
-Save message writes the selected message to `<event id>.txt` in that same directory.
+Save the selected message to a text file named with that message's id.
 
-`[paths] url_grabber` and `[paths] messages` change those directories. Leave `messages` empty to keep it on the grabber path.
+**End-to-end encryption**
+
+Encrypted rooms are decrypted on this device. You can set up recovery and check another person with emoji.
+
+**Spaces**
+
+A space you have joined shows up as a tree of its channels.
+
+**Direct messages**
+
+Direct chats stay in their own list, apart from group chats. Leaving one keeps it off that list after a restart.
+
+**Threads, edits, replies, and reactions**
+
+Edit a message and the line shows the new text, marked as edited. Reply to one, leave a reaction, or open a thread on its own.
+
+**Code blocks**
+
+A block of code is drawn as a frame. When the message names a language, that name is on the frame.
+
+**Command palette**
+
+Create or join a room, invite or remove someone, search, and the other actions live in one list. Reload UI redraws the screen when the terminal has changed size. A quick switcher jumps straight to a chat.
+
+**Single sign-on**
+
+Log in with a password, or with single sign-on when the homeserver offers it.
+
+**Presence, typing, and read receipts**
+
+See who is online, who is typing, and who has read the conversation.
 
 ## Supported spec
 

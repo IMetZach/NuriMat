@@ -415,4 +415,4 @@ Shared themes can live in `~/.config/nuri/themes/` and be referenced by any Nuri
 
 ## Next steps
 
-Phase 6 is in the client. The order was [PHASE-6.md](PHASE-6.md). `docs/spec.md` lists the modules, and the README points at it. The integration test stays skipped unless `NURIMAT_INTEGRATION=1`. SSO, search, deleting a device, image packs, and the member search still need a homeserver before they are called done by hand.
+Phase 6 is in the client. The order was [PHASE-6.md](PHASE-6.md). `docs/spec.md` lists the modules, and the README points at it. The integration test stays skipped unless `NURIMAT_INTEGRATION=1`. The command registry has unit tests. An edited line shows the new text with an edited mark. Replies drop the `>` fallback, reactions show a count, and thread replies stay in the thread. SSO, search, deleting a device, image packs, and the member search still need a homeserver before they are called done by hand.

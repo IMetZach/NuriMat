@@ -40,6 +40,14 @@ func (c *Client) applyReaction(ev *event.Event) {
 	})
 }
 
+// EditSuffix marks a message whose text was replaced. The stored body stays the new text.
+func EditSuffix(edited bool) string {
+	if !edited {
+		return ""
+	}
+	return " (edited)"
+}
+
 // ReactionSuffix is the count list appended to a message line.
 func ReactionSuffix(counts []ReactionCount) string {
 	if len(counts) == 0 {

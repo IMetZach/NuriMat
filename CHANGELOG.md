@@ -12,3 +12,5 @@
 - A code block is drawn as a frame. The language is on the frame when the message names one.
 - Save message writes the selected message to `<event id>.txt` in the URL grabber directory. `[paths]` can change that directory and the grabber directory.
 - The README and the spec list the modules this client speaks.
+- An edited message shows the new text and is marked edited.
+- Leaving a direct chat removes it, including after a restart. Reload UI redraws the screen at the current terminal size.

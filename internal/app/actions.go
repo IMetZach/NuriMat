@@ -34,7 +34,7 @@ func (m Model) allow(id string) bool {
 	connected := m.client.HasToken()
 	self := m.client.UserID()
 	switch id {
-	case "login", "toggle-left", "toggle-right", "quit":
+	case "login", "toggle-left", "toggle-right", "quit", "reload":
 		return true
 	case "join", "knock", "create", "direct", "presence-online", "presence-unavailable", "presence-offline":
 		return connected

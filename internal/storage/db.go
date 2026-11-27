@@ -88,6 +88,7 @@ type Message struct {
 	URL        string
 	LocalPath  string
 	Mention    bool
+	Edited     bool
 }
 
 // Edit is the latest m.replace for one target event.
@@ -545,9 +546,6 @@ func (db *DB) SetDirectRooms(ids []string) error {
 		if id == "" {
 			continue
 		}
-		if _, err := tx.Exec(`INSERT INTO rooms (id, name, last_activity, direct) VALUES (?, ?, 0, 0) ON CONFLICT(id) DO NOTHING`, id, id); err != nil {
-			return err
-		}
 		if _, err := tx.Exec(`UPDATE rooms SET direct = 1 WHERE id = ?`, id); err != nil {
 			return err
 		}
@@ -599,6 +597,37 @@ func (db *DB) DeleteRoom(id string) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// DeleteOrphanRooms removes rooms that have no members and no messages.
+// keep lists rooms in this sync's join section, which are still being filled in.
+func (db *DB) DeleteOrphanRooms(keep map[string]bool) error {
+	rooms, err := db.ListRooms()
+	if err != nil {
+		return err
+	}
+	for _, room := range rooms {
+		if keep[room.ID] {
+			continue
+		}
+		var members, messages int
+		if err := db.sql.QueryRow(`SELECT COUNT(*) FROM members WHERE room_id = ?`, room.ID).Scan(&members); err != nil {
+			return err
+		}
+		if members > 0 {
+			continue
+		}
+		if err := db.sql.QueryRow(`SELECT COUNT(*) FROM messages WHERE room_id = ?`, room.ID).Scan(&messages); err != nil {
+			return err
+		}
+		if messages > 0 {
+			continue
+		}
+		if err := db.DeleteRoom(room.ID); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ListRooms returns every stored room.
@@ -785,8 +814,9 @@ func (db *DB) UpsertMessage(m Message) error {
 
 // ListMessages returns the stored timeline for a room, oldest first.
 func (db *DB) ListMessages(roomID string) ([]Message, error) {
-	rows, err := db.sql.Query(`SELECT room_id, event_id, sender, body, msgtype, timestamp, reply_to, thread_root, formatted, url, local_path, mention FROM messages
-		WHERE room_id = ? ORDER BY timestamp ASC, event_id ASC`, roomID)
+	rows, err := db.sql.Query(`SELECT room_id, event_id, sender, body, msgtype, timestamp, reply_to, thread_root, formatted, url, local_path, mention,
+		EXISTS(SELECT 1 FROM edits WHERE edits.room_id = messages.room_id AND edits.target_id = messages.event_id)
+		FROM messages WHERE room_id = ? ORDER BY timestamp ASC, event_id ASC`, roomID)
 	if err != nil {
 		return nil, err
 	}
@@ -794,11 +824,12 @@ func (db *DB) ListMessages(roomID string) ([]Message, error) {
 	var out []Message
 	for rows.Next() {
 		var m Message
-		var mention int
-		if err := rows.Scan(&m.RoomID, &m.EventID, &m.Sender, &m.Body, &m.MsgType, &m.Timestamp, &m.ReplyTo, &m.ThreadRoot, &m.Formatted, &m.URL, &m.LocalPath, &mention); err != nil {
+		var mention, edited int
+		if err := rows.Scan(&m.RoomID, &m.EventID, &m.Sender, &m.Body, &m.MsgType, &m.Timestamp, &m.ReplyTo, &m.ThreadRoot, &m.Formatted, &m.URL, &m.LocalPath, &mention, &edited); err != nil {
 			return nil, err
 		}
 		m.Mention = mention != 0
+		m.Edited = edited != 0
 		out = append(out, m)
 	}
 	return out, rows.Err()

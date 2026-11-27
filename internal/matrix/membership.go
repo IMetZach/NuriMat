@@ -23,6 +23,7 @@ func (c *Client) Leave(ctx context.Context, roomID string) error {
 	if _, err := mx.LeaveRoom(ctx, id.RoomID(roomID)); err != nil {
 		return err
 	}
+	_ = c.dropDirect(ctx, roomID)
 	_ = c.db.DeleteRoom(roomID)
 	c.emit(UIEvent{Kind: EventSynced})
 	return nil
@@ -38,6 +39,7 @@ func (c *Client) Forget(ctx context.Context, roomID string) error {
 	if _, err := mx.ForgetRoom(ctx, id.RoomID(roomID)); err != nil {
 		return err
 	}
+	_ = c.dropDirect(ctx, roomID)
 	_ = c.db.DeleteRoom(roomID)
 	c.emit(UIEvent{Kind: EventSynced})
 	return nil

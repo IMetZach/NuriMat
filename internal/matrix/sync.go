@@ -97,6 +97,12 @@ func (c *Client) onSync(_ context.Context, resp *mautrix.RespSync, _ string) boo
 	for roomID := range resp.Rooms.Leave {
 		_ = c.db.DeleteRoom(roomID.String())
 	}
+	joined := map[string]bool{}
+	for roomID := range resp.Rooms.Join {
+		joined[roomID.String()] = true
+	}
+	c.markDirectFromStore()
+	_ = c.db.DeleteOrphanRooms(joined)
 	c.warnCrossSigning(c.root)
 	c.emit(UIEvent{Kind: EventSynced})
 	return true
@@ -128,16 +134,32 @@ func (c *Client) applyAccount(ev *event.Event) {
 	if dc == nil {
 		return
 	}
-	var ids []string
-	for _, rooms := range *dc {
-		for _, roomID := range rooms {
-			ids = append(ids, roomID.String())
-		}
-	}
-	_ = c.db.SetDirectRooms(ids)
 	if raw, err := json.Marshal(*dc); err == nil {
 		_ = c.db.SaveAccountData(event.AccountDataDirectChats.Type, raw)
 	}
+}
+
+func (c *Client) markDirectFromStore() {
+	raw, err := c.db.LoadAccountData(event.AccountDataDirectChats.Type)
+	if err != nil || len(raw) == 0 {
+		return
+	}
+	current := map[string][]string{}
+	if err := json.Unmarshal(raw, &current); err != nil {
+		return
+	}
+	var ids []string
+	seen := map[string]bool{}
+	for _, rooms := range current {
+		for _, id := range rooms {
+			if id == "" || seen[id] {
+				continue
+			}
+			seen[id] = true
+			ids = append(ids, id)
+		}
+	}
+	_ = c.db.SetDirectRooms(ids)
 }
 
 func (c *Client) applyState(roomID id.RoomID, userID string, events []*event.Event) bool {

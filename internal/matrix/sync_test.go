@@ -121,6 +121,46 @@ func TestSyncStoresRoomsMessagesAndDirect(t *testing.T) {
 	}
 }
 
+func TestLeftDirectRoomIsNotRecreated(t *testing.T) {
+	db, err := storage.Open(filepath.Join(t.TempDir(), "nurimat.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if err := db.EnsureRoom("!gone:radnimax.org"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SetDirectRooms([]string{"!gone:radnimax.org", "!missing:radnimax.org"}); err != nil {
+		t.Fatal(err)
+	}
+	rooms, err := db.ListRooms()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rooms) != 1 || rooms[0].ID != "!gone:radnimax.org" || !rooms[0].Direct {
+		t.Fatalf("direct list must not create rooms: %+v", rooms)
+	}
+	client := New(db, nil, "nurimat")
+	client.userID = "@me:example.org"
+	resp := &mautrix.RespSync{
+		AccountData: mautrix.SyncEventsList{Events: []*event.Event{
+			testEvent(t, event.AccountDataDirectChats, "", "", 0, nil, map[string][]string{
+				"@ada:radnimax.org": {"!gone:radnimax.org"},
+			}),
+		}},
+	}
+	if !client.onSync(context.Background(), resp, "since") {
+		t.Fatal("sync stopped")
+	}
+	rooms, err = db.ListRooms()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rooms) != 0 {
+		t.Fatalf("left direct room came back: %+v", rooms)
+	}
+}
+
 func TestSyncSpaceTree(t *testing.T) {
 	db, err := storage.Open(filepath.Join(t.TempDir(), "nurimat.db"))
 	if err != nil {

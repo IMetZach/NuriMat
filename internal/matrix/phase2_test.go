@@ -74,8 +74,11 @@ func TestSyncEditsRepliesThreadsReactions(t *testing.T) {
 	if len(msgs) != 4 {
 		t.Fatalf("messages: %+v", msgs)
 	}
-	if msgs[0].Body != "hello!" || !msgs[0].Mention {
-		t.Fatalf("edited: %+v", msgs[0])
+	if msgs[0].Body != "hello!" || !msgs[0].Mention || !msgs[0].Edited || msgs[1].Edited {
+		t.Fatalf("edited: %+v reply %+v", msgs[0], msgs[1])
+	}
+	if EditSuffix(true) != " (edited)" || EditSuffix(false) != "" {
+		t.Fatal(EditSuffix(true))
 	}
 	if msgs[1].ReplyTo != "$text" || msgs[1].Body != "yes" {
 		t.Fatalf("reply: %+v", msgs[1])

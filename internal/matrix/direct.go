@@ -27,6 +27,27 @@ func AddDirectRoom(current map[string][]string, userID, roomID string) map[strin
 	return current
 }
 
+// RemoveDirectRoom drops a room from every user's m.direct list.
+func RemoveDirectRoom(current map[string][]string, roomID string) map[string][]string {
+	if current == nil {
+		return map[string][]string{}
+	}
+	for user, rooms := range current {
+		kept := make([]string, 0, len(rooms))
+		for _, id := range rooms {
+			if id != roomID {
+				kept = append(kept, id)
+			}
+		}
+		if len(kept) == 0 {
+			delete(current, user)
+			continue
+		}
+		current[user] = kept
+	}
+	return current
+}
+
 // CreateDirect opens a direct chat and records it in m.direct.
 func (c *Client) CreateDirect(ctx context.Context, userID string) (string, error) {
 	c.mu.Lock()
@@ -68,6 +89,25 @@ func (c *Client) rememberDirect(ctx context.Context, userID, roomID string) erro
 		return err
 	}
 	return c.storeDirect(current)
+}
+
+// dropDirect removes a room from m.direct. A left room must not be created again
+// from that list on the next start.
+func (c *Client) dropDirect(ctx context.Context, roomID string) error {
+	current, err := c.loadDirect(ctx)
+	if err != nil {
+		return err
+	}
+	next := RemoveDirectRoom(current, roomID)
+	c.mu.Lock()
+	mx := c.mx
+	c.mu.Unlock()
+	if mx != nil {
+		if err := mx.SetAccountData(ctx, event.AccountDataDirectChats.Type, next); err != nil {
+			return err
+		}
+	}
+	return c.storeDirect(next)
 }
 
 func (c *Client) loadDirect(ctx context.Context) (map[string][]string, error) {
@@ -117,13 +157,6 @@ func (c *Client) storeDirect(current map[string][]string) error {
 			}
 			seen[id] = true
 			ids = append(ids, id)
-		}
-	}
-	if stored, err := c.db.ListRooms(); err == nil {
-		for _, room := range stored {
-			if room.Direct && !seen[room.ID] {
-				ids = append(ids, room.ID)
-			}
 		}
 	}
 	return c.db.SetDirectRooms(ids)

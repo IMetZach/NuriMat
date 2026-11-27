@@ -175,6 +175,7 @@ func New(cfg config.Config, theme ui.Theme, client *matrix.Client, log *slog.Log
 	m.registry.Register(command.Command{ID: "toggle-left", Title: "Toggle left sidebar", Description: "Show or hide direct messages and group chats", Category: "View"})
 	m.registry.Register(command.Command{ID: "toggle-right", Title: "Toggle right sidebar", Description: "Show or hide members", Category: "View"})
 	m.registry.Register(command.Command{ID: "quit", Title: "Quit", Description: "Leave nurimat", Category: "App", Aliases: []string{"exit"}})
+	m.registry.Register(command.Command{ID: "reload", Title: "Reload UI", Description: "Redraw the screen at the current terminal size", Category: "App"})
 	m.registry.Register(command.Command{ID: "leave", Title: "Leave room", Description: "Leave the open room", Category: "Rooms"})
 	m.registry.Register(command.Command{ID: "forget", Title: "Forget room", Description: "Leave and forget the open room", Category: "Rooms"})
 	m.registry.Register(command.Command{ID: "invite", Title: "Invite", Description: "Invite a user to the open room", Category: "Rooms"})
@@ -792,6 +793,10 @@ func (m Model) runCommand(id string) (tea.Model, tea.Cmd) {
 		return m.toggleRight(), nil
 	case "quit":
 		return m, tea.Quit
+	case "reload":
+		m.overlay = overlayNone
+		m.status = "reloaded"
+		return m, tea.Sequence(func() tea.Msg { return tea.ClearScreen() }, tea.WindowSize())
 	default:
 		return m, nil
 	}
@@ -1447,7 +1452,7 @@ func (m Model) transcript(width int) []transcriptRow {
 			head += " " + matrix.QuoteLead(parentLabel, parent.Body)
 		}
 		lines := matrix.Layout(head, msg.Body, msg.Formatted, contentW)
-		suffix := ""
+		suffix := matrix.EditSuffix(msg.Edited)
 		if msg.LocalPath != "" {
 			suffix += " (" + msg.LocalPath + ")"
 		}
