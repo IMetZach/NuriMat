@@ -67,6 +67,7 @@ devices = ""
 sso = ""
 mutual = ""
 report = ""
+"url-grabber" = ""
 about = ""
 
 [account]
@@ -78,3 +79,4 @@ device_name = "nurimat"
 encryption = true
 typing = true
 receipts = true
+url_grabber = false

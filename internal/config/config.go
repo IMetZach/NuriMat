@@ -63,6 +63,7 @@ type Features struct {
 	Encryption bool `koanf:"encryption"`
 	Typing     bool `koanf:"typing"`
 	Receipts   bool `koanf:"receipts"`
+	URLGrabber bool `koanf:"url_grabber"`
 }
 
 // Default returns phase 0 defaults.
@@ -241,8 +242,8 @@ func (c Config) Save() error {
 	b.WriteByte('\n')
 	fmt.Fprintf(&b, "[account]\nhomeserver = %q\nuser_id = %q\ndevice_name = %q\n\n",
 		c.Account.Homeserver, c.Account.UserID, c.Account.DeviceName)
-	fmt.Fprintf(&b, "[features]\nencryption = %t\ntyping = %t\nreceipts = %t\n",
-		c.Features.Encryption, c.Features.Typing, c.Features.Receipts)
+	fmt.Fprintf(&b, "[features]\nencryption = %t\ntyping = %t\nreceipts = %t\nurl_grabber = %t\n",
+		c.Features.Encryption, c.Features.Typing, c.Features.Receipts, c.Features.URLGrabber)
 	return os.WriteFile(c.Path, []byte(b.String()), 0o644)
 }
 

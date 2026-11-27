@@ -386,6 +386,9 @@ func (c *Client) storeMessage(ev *event.Event, self string, live bool) {
 	if fresh && !ignored {
 		c.noteUnread(ev.RoomID.String(), ev.Sender.String(), self, mention, live)
 	}
+	if msgtype == "m.text" || msgtype == "m.emote" || msgtype == "m.notice" {
+		c.grabURLs(ev.RoomID.String(), body)
+	}
 }
 
 func (c *Client) storeMember(ev *event.Event, self string, live bool) bool {

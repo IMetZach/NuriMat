@@ -35,6 +35,9 @@ func TestDefaultsWhenMissing(t *testing.T) {
 	if cfg.Account.DeviceName != "nurimat" {
 		t.Fatalf("device name: %q", cfg.Account.DeviceName)
 	}
+	if cfg.Features.URLGrabber {
+		t.Fatal("url grabber defaults on")
+	}
 	if cfg.Keybindings.Commands["kick"] != "" || cfg.Keybindings.Commands["about"] != "" {
 		t.Fatalf("command chords should start empty: %+v", cfg.Keybindings.Commands)
 	}

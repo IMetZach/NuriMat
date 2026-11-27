@@ -215,6 +215,7 @@ func New(cfg config.Config, theme ui.Theme, client *matrix.Client, log *slog.Log
 	m.registry.Register(command.Command{ID: "mutual", Title: "Mutual rooms", Description: "Rooms shared with a member of the open room", Category: "Rooms"})
 	m.registry.Register(command.Command{ID: "report", Title: "Report message", Description: "Report the selected message", Category: "Messages"})
 	m.registry.Register(command.Command{ID: "about", Title: "About", Description: "Name, version, source, and license", Category: "App"})
+	m.registry.Register(command.Command{ID: "url-grabber", Title: "Toggle URL grabber", Description: "Save links from this chat", Category: "Rooms"})
 	m.reload()
 	return m
 }
@@ -573,7 +574,7 @@ func (m Model) switchKey(name string, key tea.KeyMsg) (tea.Model, tea.Cmd) {
 	}
 	var cmd tea.Cmd
 	m.switchIn, cmd = m.switchIn.Update(key)
-	m.switchHit = matrix.FilterRooms(m.rooms, m.switchIn.Value())
+	m.switchHit = m.switchRooms(m.switchIn.Value())
 	if m.picked >= len(m.switchHit) {
 		m.picked = 0
 	}
@@ -748,6 +749,19 @@ func (m Model) runCommand(id string) (tea.Model, tea.Cmd) {
 	case "about":
 		m.overlay = overlayAbout
 		return m, nil
+	case "url-grabber":
+		room, ok := m.activeRoom()
+		m.overlay = overlayNone
+		if !ok || room.Space {
+			m.status = "a space is not a chat"
+			return m, nil
+		}
+		if _, err := m.client.ToggleURLGrab(room); err != nil {
+			m.status = err.Error()
+			return m, nil
+		}
+		m.status = m.client.StatusLine()
+		return m, nil
 	case "report":
 		return m.ask(promptName, "report", "Reason")
 	case "presence-online", "presence-unavailable", "presence-offline":
@@ -802,7 +816,7 @@ func (m Model) openSwitcher() (tea.Model, tea.Cmd) {
 	m.overlay = overlaySwitch
 	m.picked = 0
 	m.switchIn.SetValue("")
-	m.switchHit = matrix.FilterRooms(m.rooms, "")
+	m.switchHit = m.switchRooms("")
 	return m, m.switchIn.Focus()
 }
 
@@ -1095,6 +1109,9 @@ func (m Model) mainView() string {
 	if m.roomEncrypted() {
 		statusText += " · encrypted"
 	}
+	if m.urlGrabbing() {
+		statusText += " · url grabber on"
+	}
 	status := m.styles.Status.Width(m.width).Render(ui.Fit(statusText, m.width))
 	return lipgloss.JoinVertical(lipgloss.Left, body, status)
 }
@@ -1241,12 +1258,25 @@ func (m Model) centerBody(outerW, outerH int) string {
 	if msgH < 0 {
 		msgH = 0
 	}
-	lines := m.messageLines()
+	lines := m.transcript(w)
 	sel := m.messageIndex()
 	if msgH > 0 {
+		first, last := -1, -1
+		for i, line := range lines {
+			if line.msg == sel {
+				if first < 0 {
+					first = i
+				}
+				last = i
+			}
+		}
 		start := 0
-		if len(lines) > msgH {
-			start = sel - msgH + 1
+		if len(lines) > msgH && last >= 0 {
+			if last-first+1 > msgH {
+				start = first
+			} else {
+				start = last - msgH + 1
+			}
 			if start < 0 {
 				start = 0
 			}
@@ -1259,11 +1289,15 @@ func (m Model) centerBody(outerW, outerH int) string {
 			end = len(lines)
 		}
 		for i := start; i < end; i++ {
-			text := lines[i]
-			if i == sel {
-				text = "› " + text
+			text := lines[i].text
+			if w >= 2 {
+				gutter := "  "
+				if lines[i].msg == sel && (i == start || lines[i-1].msg != sel) {
+					gutter = "› "
+				}
+				text = gutter + text
 			}
-			if i == sel {
+			if lines[i].msg == sel {
 				text = m.paint(m.styles.Selected, text, w)
 			} else {
 				text = m.paint(m.styles.Room, text, w)
@@ -1352,7 +1386,12 @@ func composerLine(input textinput.Model, width int, pad lipgloss.Style) string {
 	return view + pad.Render(strings.Repeat(" ", width-used))
 }
 
-func (m Model) messageLines() []string {
+type transcriptRow struct {
+	msg  int
+	text string
+}
+
+func (m Model) transcript(width int) []transcriptRow {
 	visible := m.visibleMessages()
 	if len(visible) == 0 {
 		return nil
@@ -1373,24 +1412,29 @@ func (m Model) messageLines() []string {
 		}
 		readers[receipt.EventID] = append(readers[receipt.EventID], matrix.SenderLabel(names[receipt.UserID], receipt.UserID))
 	}
-	out := make([]string, len(visible))
+	contentW := width - 2
+	if contentW < 1 {
+		contentW = width
+	}
+	var out []transcriptRow
 	for i, msg := range visible {
 		label := matrix.SenderLabel(names[msg.Sender], msg.Sender)
 		if msg.Mention {
 			label = m.styles.Mention.Render(label)
 		}
-		body := matrix.StyledBody(msg.Body, msg.Formatted)
-		if msg.LocalPath != "" {
-			body += " (" + msg.LocalPath + ")"
+		head := label + ":"
+		if m.cfg.UI.MessageStyle {
+			head = messageHead(label, msg.MsgType)
 		}
 		if msg.ReplyTo != "" {
 			parent := byID[msg.ReplyTo]
 			parentLabel := matrix.SenderLabel(names[parent.Sender], parent.Sender)
-			body = matrix.Quote(parentLabel, parent.Body, body)
+			head += " " + matrix.QuoteLead(parentLabel, parent.Body)
 		}
-		line := label + ": " + body
-		if m.cfg.UI.MessageStyle {
-			line = matrix.RenderLine(label, body, msg.MsgType)
+		lines := matrix.Layout(head, msg.Body, msg.Formatted, contentW)
+		suffix := ""
+		if msg.LocalPath != "" {
+			suffix += " (" + msg.LocalPath + ")"
 		}
 		if m.threadRoot == "" {
 			n := 0
@@ -1400,12 +1444,42 @@ func (m Model) messageLines() []string {
 				}
 			}
 			if n > 0 {
-				line += " (" + itoa(n) + " in thread)"
+				suffix += " (" + itoa(n) + " in thread)"
 			}
 		}
-		out[i] = line + matrix.ReactionSuffix(m.reactionCounts(msg.EventID)) + matrix.ReceiptSuffix(readers[msg.EventID])
+		suffix += matrix.ReactionSuffix(m.reactionCounts(msg.EventID)) + matrix.ReceiptSuffix(readers[msg.EventID])
+		lines = addSuffix(lines, suffix)
+		for _, line := range lines {
+			out = append(out, transcriptRow{msg: i, text: line})
+		}
 	}
 	return out
+}
+
+func messageHead(label, msgtype string) string {
+	switch msgtype {
+	case "m.emote":
+		return "* " + label
+	case "m.notice":
+		return "[notice] " + label + ":"
+	default:
+		return label + ":"
+	}
+}
+
+func addSuffix(rows []string, suffix string) []string {
+	if suffix == "" {
+		return rows
+	}
+	if len(rows) == 0 {
+		return []string{strings.TrimSpace(suffix)}
+	}
+	last := rows[len(rows)-1]
+	if strings.HasPrefix(last, "┌") || strings.HasPrefix(last, "│") || strings.HasPrefix(last, "└") {
+		return append(rows, strings.TrimSpace(suffix))
+	}
+	rows[len(rows)-1] = last + suffix
+	return rows
 }
 
 func itoa(n int) string {

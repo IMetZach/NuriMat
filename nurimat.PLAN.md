@@ -160,7 +160,7 @@ The Client-Server API defines feature profiles. The **CLI** column is the compli
 
 | Module | What NuriMat does |
 |--------|-------------------|
-| Instant messaging | Send and render `m.text`, `m.emote`, and `m.notice`. `m.image`, `m.file`, `m.audio`, `m.video`, and `m.location` show the plain-text `body`. `formatted_body` HTML is reduced to inline styling (bold, italic, code, quote), the same idea as NuriX message styling. |
+| Instant messaging | Send and render `m.text`, `m.emote`, and `m.notice`. `m.image`, `m.file`, `m.audio`, `m.video`, and `m.location` show the plain-text `body`. `formatted_body` HTML keeps bold, italic, inline code, and quote. A preformatted or fenced code block is a frame, with the language on the frame when the message names one. |
 | Direct messaging | `m.direct` account data. A DM is a room in the list, marked as a person. |
 | Presence | Show and set online, unavailable, and offline. |
 | Receipts | Send and display read receipts. |
@@ -275,7 +275,7 @@ The build order, file layout, and done criteria are in [PHASE-0.md](PHASE-0.md).
 - [x] Threads as a sub-buffer
 - [x] Unread markers and mention highlights
 - [x] Media upload and download; show the local path
-- [x] Inline styling for the small HTML subset in `formatted_body`
+- [x] Inline styling for the small HTML subset in `formatted_body`. A code block is a frame, with the language when the message names one
 - [x] VoIP events print “incoming call (unsupported)” and stop there
 
 ### Phase 3 – Encryption and verification
@@ -307,12 +307,16 @@ The build order is in [PHASE-5.md](PHASE-5.md).
 - [x] React searches Unicode emoji and image-pack shortcodes
 - [x] Kick, ban, ignore, verify, and mutual rooms search the open room's members
 
-### Continuous
-- [ ] Record every supported module in `docs/spec.md`
-- [ ] Keep a “Supported spec” section in the README
-- [ ] Unit tests for rendering, edits, replies, and redaction
-- [ ] Integration tests gated by `NURIMAT_INTEGRATION=1`
-- [ ] Keep `internal/config` and `internal/ui` shaped so they can move into the shared `nuri` module later
+The URL grabber and the quick switcher that skips space names are in the client. `[features] url_grabber` defaults to off. Toggle URL grabber writes `http` and `https` links for that chat to `$HOME/NuriNet/NuriMat/<channel>.txt`. The status line says `url grabber on` when the open chat is grabbing.
+
+### Phase 6 – Coverage
+
+The build order is in [PHASE-6.md](PHASE-6.md).
+- [ ] `docs/spec.md` describes the client as it is, including a CLI-profile module table
+- [ ] README has a Supported spec section that points at `docs/spec.md`
+- [ ] Rendering, edits, replies, and redaction stay covered by a unit test. Do not duplicate tests that already pass
+- [ ] One integration test, skipped unless `NURIMAT_INTEGRATION=1`
+- [ ] `internal/config` and `internal/ui` stay free of nurimat-only types so they can move into a shared module later
 
 ---
 
@@ -378,6 +382,7 @@ device_name = "nurimat"
 encryption = true
 typing = true
 receipts = true
+url_grabber = false
 ```
 
 Shared themes can live in `~/.config/nuri/themes/` and be referenced by any NuriNet app.
@@ -406,4 +411,4 @@ Shared themes can live in `~/.config/nuri/themes/` and be referenced by any Nuri
 
 ## Next steps
 
-Phase 5 is in the client. The checklist and `docs/spec.md` list what it speaks. SSO, search, deleting a device, image packs, and the member search still need a homeserver before they are called done by hand.
+Phase 6 is the next build. The order is [PHASE-6.md](PHASE-6.md). Phases 0–5 are in the client, as are the URL grabber and the quick switcher that skips spaces. SSO, search, deleting a device, image packs, and the member search still need a homeserver before they are called done by hand.

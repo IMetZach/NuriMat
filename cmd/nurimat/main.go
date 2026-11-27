@@ -55,6 +55,7 @@ func run() error {
 
 	client := matrix.New(db, logger, cfg.Account.DeviceName)
 	client.UseEncryption(cfg.Features.Encryption)
+	client.UseURLGrabber(cfg.Features.URLGrabber)
 	defer client.Stop()
 
 	p := tea.NewProgram(app.New(cfg, theme, client, logger), tea.WithAltScreen())

@@ -81,6 +81,9 @@ func (m Model) allow(id string) bool {
 		return connected && len(m.ignored) > 0
 	case "favourite", "low-priority", "clear-tag", "search":
 		return connected && m.activeID != ""
+	case "url-grabber":
+		room, ok := m.activeRoom()
+		return connected && ok && !room.Space
 	case "devices":
 		return connected
 	case "rename-device", "delete-device":
@@ -97,12 +100,26 @@ func (m Model) allow(id string) bool {
 }
 
 func (m Model) roomEncrypted() bool {
+	room, ok := m.activeRoom()
+	return ok && room.Encrypted
+}
+
+func (m Model) activeRoom() (storage.Room, bool) {
 	for _, room := range m.rooms {
 		if room.ID == m.activeID {
-			return room.Encrypted
+			return room, true
 		}
 	}
-	return false
+	return storage.Room{}, false
+}
+
+func (m Model) urlGrabbing() bool {
+	room, ok := m.activeRoom()
+	return ok && m.client.Grabbing(room)
+}
+
+func (m Model) switchRooms(query string) []storage.Room {
+	return matrix.FilterRooms(matrix.SwitchableRooms(m.rooms), query)
 }
 
 func (m Model) recoverySetupCmd(password string) tea.Cmd {

@@ -24,6 +24,7 @@ func (c *Client) storeEdit(ev *event.Event, msg *event.MessageEventContent) {
 		Formatted: formatted,
 		Timestamp: eventTime(ev),
 	})
+	c.grabURLs(ev.RoomID.String(), body)
 }
 
 func editBody(msg *event.MessageEventContent) (string, string) {

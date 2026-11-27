@@ -5,7 +5,7 @@
 - **Binary:** `nurimat` (display: NuriMat)
 - **Module:** `gitlab.com/nurinet/nurimat`
 - **Suite:** NuriNet
-- **Scope now:** Phase 5, specified in [PHASE-5.md](PHASE-5.md). Phase 0 is [PHASE-0.md](PHASE-0.md)
+- **Scope now:** Phase 6, specified in [PHASE-6.md](PHASE-6.md). Phase 0 is [PHASE-0.md](PHASE-0.md)
 - **Olm:** build and test with `CGO_ENABLED=0` and `-tags goolm` (see the Makefile). That selects mautrix's pure-Go Olm. Do not link libolm
 
 ## Conventions
@@ -34,7 +34,7 @@ themes/             built-in themes
 docs/spec.md        Client-Server calls this phase speaks
 ```
 
-Library names follow the NuriNet naming bible, section 8. Do not add `phaseN` files. Feature files in `internal/matrix` (`client.go`, `sync.go`, `rooms.go`, `messages.go`, `direct.go`, `presence.go`, `receipts.go`, `typing.go`, `history.go`, `backfill.go`, `membership.go`, `power.go`, `edits.go`, `replies.go`, `reactions.go`, `threads.go`, `unread.go`, `media.go`, `format.go`, `calls.go`, `crypto.go`, `ignore.go`, `tags.go`, `search.go`, `devices.go`, `sso.go`, `mutual.go`, `report.go`, `packs.go`, `emoji.go`) are named for the capability they own. The pickle key and `crypto.db` stay in the state directory, mode `0600`, and never in `config.toml`. The version is the root `VERSION` file, not a second hard-coded copy.
+Library names follow the NuriNet naming bible, section 8. Do not add `phaseN` files. Feature files in `internal/matrix` (`client.go`, `sync.go`, `rooms.go`, `messages.go`, `direct.go`, `presence.go`, `receipts.go`, `typing.go`, `history.go`, `backfill.go`, `membership.go`, `power.go`, `edits.go`, `replies.go`, `reactions.go`, `threads.go`, `unread.go`, `media.go`, `format.go`, `calls.go`, `crypto.go`, `ignore.go`, `tags.go`, `search.go`, `devices.go`, `sso.go`, `mutual.go`, `report.go`, `packs.go`, `emoji.go`, `grab.go`) are named for the capability they own. The pickle key and `crypto.db` stay in the state directory, mode `0600`, and never in `config.toml`. The version is the root `VERSION` file, not a second hard-coded copy.
 
 ## Shared libraries
 

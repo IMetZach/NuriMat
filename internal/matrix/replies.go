@@ -7,16 +7,25 @@ import "strings"
 
 // Quote prefixes a reply with a one-line quote of its parent.
 func Quote(parentLabel, parentBody, body string) string {
+	lead := QuoteLead(parentLabel, parentBody)
+	if lead == "↩" {
+		return "↩ " + body
+	}
+	return lead + " " + body
+}
+
+// QuoteLead is the reply quote without the reply body.
+func QuoteLead(parentLabel, parentBody string) string {
 	snippet := oneLine(parentBody, 40)
 	switch {
 	case parentLabel == "" && snippet == "":
-		return "↩ " + body
+		return "↩"
 	case parentLabel == "":
-		return "↩ " + snippet + " — " + body
+		return "↩ " + snippet + " —"
 	case snippet == "":
-		return "↩ " + parentLabel + " — " + body
+		return "↩ " + parentLabel + " —"
 	default:
-		return "↩ " + parentLabel + ": " + snippet + " — " + body
+		return "↩ " + parentLabel + ": " + snippet + " —"
 	}
 }
 

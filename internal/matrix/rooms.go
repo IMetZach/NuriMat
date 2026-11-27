@@ -82,6 +82,18 @@ func tagRank(tag string) int {
 	}
 }
 
+// SwitchableRooms drops spaces. The quick switcher lists chats, not the space itself.
+func SwitchableRooms(rooms []storage.Room) []storage.Room {
+	out := make([]storage.Room, 0, len(rooms))
+	for _, room := range rooms {
+		if room.Space {
+			continue
+		}
+		out = append(out, room)
+	}
+	return out
+}
+
 // FilterRooms fuzzy-filters on display name and room id. An empty query keeps recency order.
 func FilterRooms(rooms []storage.Room, query string) []storage.Room {
 	ordered := ByRecency(rooms)

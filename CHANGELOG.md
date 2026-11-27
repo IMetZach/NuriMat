@@ -7,3 +7,6 @@
 - Encrypted rooms and favourites use a diamond: cyan for encryption, yellow for a favourite.
 - React searches Unicode emoji and custom emoji from image packs on the account.
 - Kick, ban, ignore, verify, and mutual rooms search the people in the open room.
+- Toggle URL grabber saves links from one chat into `$HOME/NuriNet/NuriMat/`. It is off unless that chat or the config turns it on. The status line says when the open chat is grabbing.
+- The quick switcher lists joined chats and skips space names.
+- A code block is drawn as a frame. The language is on the frame when the message names one.

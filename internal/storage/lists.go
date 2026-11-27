@@ -54,6 +54,14 @@ CREATE TABLE IF NOT EXISTS emote_rooms (
   room_id TEXT NOT NULL,
   state_key TEXT NOT NULL,
   PRIMARY KEY (room_id, state_key)
+);
+CREATE TABLE IF NOT EXISTS url_grab (
+  room_id TEXT PRIMARY KEY,
+  enabled INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS url_file (
+  room_id TEXT PRIMARY KEY,
+  name TEXT NOT NULL
 );`)
 	if err != nil {
 		return err

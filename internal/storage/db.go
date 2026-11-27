@@ -444,6 +444,9 @@ func (db *DB) SaveLogin(s Session) error {
 		if _, err := tx.Exec(`DELETE FROM emote_rooms`); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(`DELETE FROM url_grab`); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(`DELETE FROM account_data WHERE type = 'nurimat.pickle'`); err != nil {
 			return err
 		}

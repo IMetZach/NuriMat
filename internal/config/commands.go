@@ -51,6 +51,7 @@ var CommandIDs = []string{
 	"sso",
 	"mutual",
 	"report",
+	"url-grabber",
 	"about",
 }
 

@@ -46,27 +46,28 @@ type UIEvent struct {
 
 // Client speaks the Matrix Client-Server API for one account.
 type Client struct {
-	mu          sync.Mutex
-	db          *storage.DB
-	log         *slog.Logger
-	deviceName  string
-	root        context.Context
-	stop        context.CancelFunc
-	syncCancel  context.CancelFunc
-	mx          *mautrix.Client
-	userID      string
-	typingUsers map[string][]string
-	events      chan UIEvent
-	encrypt     bool
-	crypto      *cryptohelper.CryptoHelper
-	verify      *verificationhelper.VerificationHelper
-	sasTxn      string
-	sasLine     string
-	askTxn      string
-	recovery    string
-	keyChanged  bool
-	sso         bool
-	ssoKnown    bool
+	mu             sync.Mutex
+	db             *storage.DB
+	log            *slog.Logger
+	deviceName     string
+	root           context.Context
+	stop           context.CancelFunc
+	syncCancel     context.CancelFunc
+	mx             *mautrix.Client
+	userID         string
+	typingUsers    map[string][]string
+	events         chan UIEvent
+	encrypt        bool
+	urlGrabDefault bool
+	crypto         *cryptohelper.CryptoHelper
+	verify         *verificationhelper.VerificationHelper
+	sasTxn         string
+	sasLine        string
+	askTxn         string
+	recovery       string
+	keyChanged     bool
+	sso            bool
+	ssoKnown       bool
 }
 
 // New builds a client. It does not connect.

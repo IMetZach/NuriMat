@@ -50,7 +50,7 @@ The password is prompted in the terminal. The access token and `device_id` are s
 - `m.reaction` annotations show as a count on the target. React in the palette sends the key, or redacts it when this account already sent that key
 - A new message from someone else bumps that room's unread count. `m.mentions`, the account's user id, or `@room` highlights the line and the room. Opening the room clears the badge
 - `POST /_matrix/media/v3/upload` sends a local file as `m.image`, `m.audio`, `m.video`, or `m.file` (32MiB limit). Download writes the `mxc://` content under `~/.cache/nurimat/media/` and the line shows that path
-- `formatted_body` HTML keeps bold, italic, code, and quote. Other tags are dropped, including `mx-reply`
+- `formatted_body` HTML keeps bold, italic, inline code, and quote. A `<pre>` block is drawn as a frame, with the language on the top edge when `class` is `language-*`. A plain body with a fenced code block is drawn the same way. Other tags are dropped, including `mx-reply`
 - `m.call.invite` is one line, `incoming call (unsupported)`. Other `m.call.*` events are ignored
 
 ## Phase 3
@@ -82,4 +82,11 @@ The password is prompted in the terminal. The access token and `device_id` are s
 - An encrypted room and a favourite each show `◆`. Cyan is encryption. Yellow is a favourite. `low` and `notice` stay words. The status line still says encrypted
 - React searches a curated Unicode list and image packs. Room state `m.room.image_pack` and `im.ponies.room_emotes`, account data `im.ponies.user_emotes`, and the room lists `m.image_pack.rooms` and `im.ponies.emote_rooms` supply the shortcodes. A sticker-only pack is skipped. A Unicode row sends the character. A pack row sends `:shortcode:`. The picture is not drawn
 - Kick, ban, ignore, verify, and mutual rooms search joined members of the open room. Favourite still tags the room. Invite and a new direct message still ask for a user id
+
+## URL grabber
+
+- `[features] url_grabber` defaults to false. A room with no saved choice follows that. Toggle URL grabber writes an explicit on or off for the open room. A space cannot be toggled
+- `http://` and `https://` links in `m.text`, `m.emote`, `m.notice`, and edits are appended to `$HOME/NuriNet/NuriMat/<channel>.txt` when that room is grabbing. A URL already in the file is skipped. The directory is mode `0700` and each file is mode `0600`
+- The status line adds `url grabber on` for the open room when grabbing is on
+- The quick switcher lists joined chats and omits space names. Channels inside a space stay listed
 
