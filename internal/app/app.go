@@ -134,6 +134,7 @@ func New(cfg config.Config, theme ui.Theme, client *matrix.Client, log *slog.Log
 	in.Placeholder = "message"
 	in.CharLimit = 4000
 	in.Width = 40
+	in = styleComposer(in, theme)
 
 	palette := textinput.New()
 	palette.Placeholder = "Filter commands"
@@ -1166,35 +1167,37 @@ func (m Model) leftBody(outerW, outerH int) string {
 				badge = u.Highlight
 			}
 		}
+		bg := m.theme.Background
+		style := m.styles.Room
+		if line.Selectable() && selectable == m.cursor {
+			bg = m.theme.Selection
+			style = m.styles.Selected
+			cursorRow = len(rows)
+		} else if badge {
+			style = m.styles.Mention
+		} else if line.Kind == matrix.LineSpace {
+			style = m.styles.Header
+		}
 		prefix, marks := "", 0
 		if line.Selectable() {
-			prefix, marks = m.markPrefix(byID[line.RoomID])
+			prefix, marks = m.markPrefix(byID[line.RoomID], bg)
 		}
 		remain := w - marks
 		if remain < 1 {
 			remain = 1
 		}
-		text = ui.Fit(text, remain)
 		switch line.Kind {
 		case matrix.LineHeader:
-			rows = append(rows, m.styles.Header.Render(ui.Fit(line.Text, w)))
+			rows = append(rows, m.paint(m.styles.Header, line.Text, w))
 		case matrix.LineGap:
-			rows = append(rows, ui.Fit("", w))
+			rows = append(rows, m.paint(m.styles.Room, "", w))
 		case matrix.LineDim:
-			rows = append(rows, m.styles.Dim.Render(ui.Fit(line.Text, w)))
+			rows = append(rows, m.paint(m.styles.Dim, line.Text, w))
 		default:
-			if line.Selectable() && selectable == m.cursor {
-				text = m.styles.Selected.Render(text)
-				cursorRow = len(rows)
-			} else if badge {
-				text = m.styles.Mention.Render(text)
-			} else if line.Kind == matrix.LineSpace {
-				text = m.styles.Header.Render(text)
-			}
 			if line.Selectable() {
 				selectable++
 			}
-			rows = append(rows, prefix+text)
+			rows = append(rows, prefix+m.paint(style, text, remain))
 		}
 	}
 	if h > 0 && len(rows) > h {
@@ -1260,14 +1263,15 @@ func (m Model) centerBody(outerW, outerH int) string {
 			if i == sel {
 				text = "› " + text
 			}
-			text = ui.Fit(text, w)
 			if i == sel {
-				text = m.styles.Selected.Render(text)
+				text = m.paint(m.styles.Selected, text, w)
+			} else {
+				text = m.paint(m.styles.Room, text, w)
 			}
 			rows = append(rows, text)
 		}
 		for len(rows) < h-reserved+1 {
-			rows = append(rows, ui.Fit("", w))
+			rows = append(rows, m.paint(m.styles.Room, "", w))
 		}
 	}
 	if typing != "" {
@@ -1278,7 +1282,7 @@ func (m Model) centerBody(outerW, outerH int) string {
 	if m.focus != focusInput {
 		input.Blur()
 	}
-	rows = append(rows, ui.Fit(input.View(), w))
+	rows = append(rows, composerLine(input, w, m.styles.Room))
 	return ui.Lines(rows, w, h)
 }
 
@@ -1301,24 +1305,51 @@ func (m Model) roomHeading(width int) string {
 	if m.threadRoot != "" {
 		label += " · thread"
 	}
-	prefix, marks := m.markPrefix(room)
+	prefix, marks := m.markPrefix(room, m.theme.Background)
 	remain := width - marks
 	if remain < 1 {
 		remain = 1
 	}
-	return prefix + m.styles.Title.Render(ui.Fit(label, remain))
+	return prefix + m.paint(m.styles.Title, label, remain)
 }
 
-func (m Model) markPrefix(room storage.Room) (string, int) {
+func (m Model) markPrefix(room storage.Room, bg lipgloss.Color) (string, int) {
 	var parts []string
 	if room.Encrypted {
-		parts = append(parts, m.styles.EncryptMark.Render(ui.Diamond)+" ")
+		parts = append(parts, m.styles.EncryptMark.Background(bg).Render(ui.Diamond+" "))
 	}
 	if matrix.Favourite(room) {
-		parts = append(parts, m.styles.FavMark.Render(ui.Diamond)+" ")
+		parts = append(parts, m.styles.FavMark.Background(bg).Render(ui.Diamond+" "))
 	}
 	prefix := strings.Join(parts, "")
 	return prefix, lipgloss.Width(prefix)
+}
+
+func (m Model) paint(style lipgloss.Style, text string, width int) string {
+	return style.Render(ui.Fit(text, width))
+}
+
+// styleComposer keeps the message field on the theme background. The text
+// input otherwise resets to the terminal color.
+func styleComposer(in textinput.Model, theme ui.Theme) textinput.Model {
+	text := lipgloss.NewStyle().Foreground(theme.Foreground).Background(theme.Background)
+	in.PromptStyle = text
+	in.TextStyle = text
+	in.PlaceholderStyle = lipgloss.NewStyle().Foreground(theme.Comment).Background(theme.Background)
+	in.Cursor.Style = text
+	in.Cursor.TextStyle = text
+	return in
+}
+
+// composerLine draws the message field and pads the rest of the row with the
+// theme background.
+func composerLine(input textinput.Model, width int, pad lipgloss.Style) string {
+	view := input.View()
+	used := lipgloss.Width(view)
+	if used >= width {
+		return ui.Fit(view, width)
+	}
+	return view + pad.Render(strings.Repeat(" ", width-used))
 }
 
 func (m Model) messageLines() []string {

@@ -19,6 +19,7 @@ type Styles struct {
 	Overlay     lipgloss.Style
 	OverlayOn   lipgloss.Style
 	Mention     lipgloss.Style
+	Room        lipgloss.Style
 	EncryptMark lipgloss.Style
 	FavMark     lipgloss.Style
 }
@@ -29,12 +30,12 @@ const Diamond = "◆"
 // NewStyles builds styles from a theme.
 func NewStyles(t Theme) Styles {
 	return Styles{
-		Header: lipgloss.NewStyle().Foreground(t.Cyan).Bold(true),
+		Header: lipgloss.NewStyle().Foreground(t.Cyan).Background(t.Background).Bold(true),
 		Selected: lipgloss.NewStyle().
 			Foreground(t.RosterActive).
 			Background(t.Selection),
-		Dim:   lipgloss.NewStyle().Foreground(t.Comment),
-		Title: lipgloss.NewStyle().Foreground(t.Yellow).Bold(true),
+		Dim:   lipgloss.NewStyle().Foreground(t.Comment).Background(t.Background),
+		Title: lipgloss.NewStyle().Foreground(t.Yellow).Background(t.Background).Bold(true),
 		Status: lipgloss.NewStyle().
 			Foreground(t.StatusFG).
 			Background(t.StatusBG),
@@ -47,9 +48,10 @@ func NewStyles(t Theme) Styles {
 		OverlayOn: lipgloss.NewStyle().
 			Foreground(t.Background).
 			Background(t.PaletteSelected),
-		Mention:     lipgloss.NewStyle().Foreground(t.Magenta).Bold(true),
-		EncryptMark: lipgloss.NewStyle().Foreground(t.Cyan),
-		FavMark:     lipgloss.NewStyle().Foreground(t.Yellow),
+		Mention:     lipgloss.NewStyle().Foreground(t.Magenta).Background(t.Background).Bold(true),
+		Room:        lipgloss.NewStyle().Foreground(t.Foreground).Background(t.Background),
+		EncryptMark: lipgloss.NewStyle().Foreground(t.Cyan).Background(t.Background),
+		FavMark:     lipgloss.NewStyle().Foreground(t.Yellow).Background(t.Background),
 	}
 }
 

@@ -317,7 +317,7 @@ func (m Model) presenceStyle(presence string) lipgloss.Style {
 	case "offline":
 		color = m.theme.RosterOffline
 	}
-	return lipgloss.NewStyle().Foreground(color)
+	return lipgloss.NewStyle().Foreground(color).Background(m.theme.Background)
 }
 
 func (m Model) ask(kind promptKind, action, title string) (tea.Model, tea.Cmd) {
