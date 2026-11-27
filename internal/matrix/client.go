@@ -65,6 +65,8 @@ type Client struct {
 	askTxn      string
 	recovery    string
 	keyChanged  bool
+	sso         bool
+	ssoKnown    bool
 }
 
 // New builds a client. It does not connect.
@@ -284,28 +286,7 @@ func (c *Client) Login(ctx context.Context, homeserver, userID, password string)
 	if err != nil {
 		return err
 	}
-	if mx.HomeserverURL != nil && mx.HomeserverURL.String() != "" {
-		resolved = strings.TrimRight(mx.HomeserverURL.String(), "/")
-	}
-	user := userID
-	if resp.UserID != "" {
-		user = resp.UserID.String()
-	}
-	device := resp.DeviceID.String()
-	if err := c.db.SaveLogin(storage.Session{
-		Homeserver:  resolved,
-		UserID:      user,
-		DeviceID:    device,
-		AccessToken: resp.AccessToken,
-	}); err != nil {
-		return err
-	}
-	c.bind(mx, user)
-	c.prepareCrypto(ctx, mx)
-	c.armSync(mx)
-	c.emit(UIEvent{Kind: EventStatus, Text: c.StatusLine()})
-	c.logInfo("logged in", "user", user, "device", device, "homeserver", resolved)
-	return nil
+	return c.finishLogin(ctx, mx, userID, resolved, resp)
 }
 
 // Join joins a room id or alias and ensures a local row.

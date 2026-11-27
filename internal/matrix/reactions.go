@@ -15,7 +15,7 @@ import (
 )
 
 func (c *Client) applyReaction(ev *event.Event) {
-	if ev.ID == "" || ev.RoomID == "" {
+	if ev.ID == "" || ev.RoomID == "" || c.skipIgnored(ev.Sender.String(), c.UserID()) {
 		return
 	}
 	ev.Type.Class = event.MessageEventType

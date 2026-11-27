@@ -288,13 +288,15 @@ The build order, file layout, and done criteria are in [PHASE-0.md](PHASE-0.md).
 - [x] Encryption indicator on the status bar and on each room
 
 ### Phase 4 – Spaces, search, devices, SSO
+
+The build order is in [PHASE-4.md](PHASE-4.md).
 - [x] Spaces become servers in the left sidebar, each with a tree of joined channels. Those rooms leave the group-chat band.
-- [ ] Ignore list
-- [ ] Room tags (favourite, low priority)
-- [ ] Server-side search
-- [ ] Device list: rename and delete sessions
-- [ ] SSO / OIDC login
-- [ ] Mutual rooms, content reports, server notices as ordinary rooms
+- [x] Ignore list
+- [x] Room tags (favourite, low priority)
+- [x] Server-side search
+- [x] Device list: rename and delete sessions
+- [x] SSO / OIDC login
+- [x] Mutual rooms, content reports, server notices as ordinary rooms
 
 ### Continuous
 - [ ] Record every supported module in `docs/spec.md`
@@ -395,10 +397,4 @@ Shared themes can live in `~/.config/nuri/themes/` and be referenced by any Nuri
 
 ## Next steps
 
-1. Create the Go module and a Bubble Tea skeleton with both sidebars, the command palette, and the quick switcher.
-2. Load config from the NuriNet XDG layout.
-3. Log in with a password, persist the device id, and run `/sync` into a room list.
-4. Send and receive plain `m.text` messages.
-5. Stub the `monokai-neon` theme.
-
-After that, finish the CLI-profile modules, then the daily-driver text features, then encryption. Update the checklist and `docs/spec.md` as features land.
+Phase 4 is in the client. The checklist and `docs/spec.md` list what it speaks. SSO, search, and deleting a device still need a homeserver before they are called done by hand.

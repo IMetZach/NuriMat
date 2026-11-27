@@ -83,6 +83,15 @@ func (c *Client) onSync(_ context.Context, resp *mautrix.RespSync, _ string) boo
 		if room.StateAfter != nil {
 			c.applyState(roomID, userID, room.StateAfter.Events)
 		}
+		for _, ev := range room.AccountData.Events {
+			if ev == nil {
+				continue
+			}
+			ev.RoomID = roomID
+			if ev.Type.Type == event.AccountDataRoomTags.Type {
+				c.applyTags(ev)
+			}
+		}
 		c.applyEphemeral(roomID, room.Ephemeral.Events)
 	}
 	for roomID := range resp.Rooms.Leave {
@@ -94,7 +103,14 @@ func (c *Client) onSync(_ context.Context, resp *mautrix.RespSync, _ string) boo
 }
 
 func (c *Client) applyAccount(ev *event.Event) {
-	if ev == nil || ev.Type.Type != event.AccountDataDirectChats.Type {
+	if ev == nil {
+		return
+	}
+	if ev.Type.Type == event.AccountDataIgnoredUserList.Type {
+		c.applyIgnored(ev)
+		return
+	}
+	if ev.Type.Type != event.AccountDataDirectChats.Type {
 		return
 	}
 	ev.Type.Class = event.AccountDataEventType
@@ -233,6 +249,9 @@ func (c *Client) applyEphemeral(roomID id.RoomID, events []*event.Event) {
 }
 
 func (c *Client) applyRedaction(ev *event.Event) {
+	if c.skipIgnored(ev.Sender.String(), c.UserID()) {
+		return
+	}
 	target := ev.Redacts.String()
 	if target == "" {
 		ev.Type.Class = event.MessageEventType
@@ -301,7 +320,7 @@ func (c *Client) storeEncrypted(ev *event.Event, self string, live bool) {
 		MsgType:   "m.room.encrypted",
 		Timestamp: eventTime(ev),
 	})
-	if fresh {
+	if fresh && !c.skipIgnored(ev.Sender.String(), self) {
 		c.noteUnread(ev.RoomID.String(), ev.Sender.String(), self, false, live)
 	}
 }
@@ -314,8 +333,11 @@ func (c *Client) storeMessage(ev *event.Event, self string, live bool) {
 	if msg == nil {
 		return
 	}
+	ignored := c.skipIgnored(ev.Sender.String(), self)
 	if msg.RelatesTo.GetReplaceID() != "" {
-		c.storeEdit(ev, msg)
+		if !ignored {
+			c.storeEdit(ev, msg)
+		}
 		return
 	}
 	msgtype := string(msg.MsgType)
@@ -352,7 +374,7 @@ func (c *Client) storeMessage(ev *event.Event, self string, live bool) {
 		URL:        string(msg.URL),
 		Mention:    mention,
 	})
-	if fresh {
+	if fresh && !ignored {
 		c.noteUnread(ev.RoomID.String(), ev.Sender.String(), self, mention, live)
 	}
 }

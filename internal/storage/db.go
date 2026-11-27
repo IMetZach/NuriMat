@@ -33,6 +33,8 @@ type Room struct {
 	Successor         string
 	PrevBatch         string
 	Encrypted         bool
+	Tag               string
+	Notice            bool
 }
 
 // SpaceChild is one m.space.child link. Order is the sibling sort key.
@@ -237,6 +239,9 @@ CREATE TABLE IF NOT EXISTS space_children (
 	if err := ensureMessageState(sq); err != nil {
 		return err
 	}
+	if err := ensureLists(sq); err != nil {
+		return err
+	}
 	_, err = sq.Exec(`
 CREATE TABLE IF NOT EXISTS presence (
   user_id TEXT PRIMARY KEY,
@@ -427,6 +432,12 @@ func (db *DB) SaveLogin(s Session) error {
 		if _, err := tx.Exec(`DELETE FROM unread`); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(`DELETE FROM ignored`); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM room_tags`); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(`DELETE FROM account_data WHERE type = 'nurimat.pickle'`); err != nil {
 			return err
 		}
@@ -567,6 +578,9 @@ func (db *DB) DeleteRoom(id string) error {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM unread WHERE room_id = ?`, id); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`DELETE FROM room_tags WHERE room_id = ?`, id); err != nil {
 		return err
 	}
 	return tx.Commit()

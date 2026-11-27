@@ -150,7 +150,7 @@ func (s Sidebar) Lines(folded map[string]bool) []Line {
 		lines = append(lines, Line{Kind: LineDim, Text: "  —"})
 	}
 	for _, room := range s.DMs {
-		lines = append(lines, Line{Kind: LineRoom, RoomID: room.ID, Text: "  " + RoomLabel(room)})
+		lines = append(lines, Line{Kind: LineRoom, RoomID: room.ID, Text: "  " + DisplayLabel(room)})
 	}
 	lines = append(lines, Line{Kind: LineGap})
 	lines = append(lines, Line{Kind: LineHeader, Text: "Group Chats"})
@@ -158,7 +158,7 @@ func (s Sidebar) Lines(folded map[string]bool) []Line {
 		lines = append(lines, Line{Kind: LineDim, Text: "  —"})
 	}
 	for _, room := range s.Groups {
-		lines = append(lines, Line{Kind: LineRoom, RoomID: room.ID, Text: "  " + RoomLabel(room)})
+		lines = append(lines, Line{Kind: LineRoom, RoomID: room.ID, Text: "  " + DisplayLabel(room)})
 	}
 	for _, space := range s.Spaces {
 		lines = append(lines, Line{Kind: LineGap})
@@ -192,7 +192,7 @@ func appendNode(lines []Line, node SpaceNode, ancestors []bool, last, root bool,
 			b.WriteString("▼ ")
 		}
 	}
-	b.WriteString(RoomLabel(node.Room))
+	b.WriteString(DisplayLabel(node.Room))
 	kind := LineRoom
 	if node.Room.Space {
 		kind = LineSpace

@@ -61,11 +61,25 @@ func ByRecency(rooms []storage.Room) []storage.Room {
 
 func sortBand(rooms []storage.Room) {
 	sort.SliceStable(rooms, func(i, j int) bool {
+		if ri, rj := tagRank(rooms[i].Tag), tagRank(rooms[j].Tag); ri != rj {
+			return ri > rj
+		}
 		if rooms[i].LastActivity == rooms[j].LastActivity {
 			return rooms[i].Name < rooms[j].Name
 		}
 		return rooms[i].LastActivity > rooms[j].LastActivity
 	})
+}
+
+func tagRank(tag string) int {
+	switch tag {
+	case "m.favourite":
+		return 2
+	case "m.lowpriority":
+		return 0
+	default:
+		return 1
+	}
 }
 
 // FilterRooms fuzzy-filters on display name and room id. An empty query keeps recency order.

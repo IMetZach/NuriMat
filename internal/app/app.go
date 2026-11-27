@@ -38,6 +38,7 @@ const (
 	overlayPalette
 	overlaySwitch
 	overlayPrompt
+	overlayPick
 )
 
 type promptKind int
@@ -54,6 +55,10 @@ const (
 	promptAccount
 	promptRecovery
 	promptVerify
+	promptSearch
+	promptDevice
+	promptReport
+	promptAuth
 )
 
 // Model is the phase 0 terminal UI.
@@ -101,6 +106,14 @@ type Model struct {
 	commands  []command.Command
 	picked    int
 	switchHit []storage.Room
+	ignored   map[string]bool
+	pickTitle string
+	pickKind  string
+	pickItems []string
+	pickIDs   []string
+	deviceID  string
+	pending   string
+	ssoCancel func()
 }
 
 type connectResult struct{ err error }
@@ -173,6 +186,18 @@ func New(cfg config.Config, theme ui.Theme, client *matrix.Client, log *slog.Log
 	m.registry.Register(command.Command{ID: "accept-verification", Title: "Accept verification", Description: "Accept an incoming verification request", Category: "Encryption"})
 	m.registry.Register(command.Command{ID: "sas-match", Title: "SAS matches", Description: "Confirm the emoji or decimals match", Category: "Encryption"})
 	m.registry.Register(command.Command{ID: "sas-differ", Title: "SAS differs", Description: "Cancel because the emoji or decimals differ", Category: "Encryption"})
+	m.registry.Register(command.Command{ID: "ignore", Title: "Ignore user", Description: "Hide messages from the selected sender", Category: "Messages"})
+	m.registry.Register(command.Command{ID: "unignore", Title: "Unignore", Description: "Show a person again", Category: "Messages"})
+	m.registry.Register(command.Command{ID: "favourite", Title: "Favourite", Description: "Sort this room to the top of its band", Category: "Rooms"})
+	m.registry.Register(command.Command{ID: "low-priority", Title: "Low priority", Description: "Sort this room to the bottom of its band", Category: "Rooms"})
+	m.registry.Register(command.Command{ID: "clear-tag", Title: "Clear tag", Description: "Remove favourite and low priority", Category: "Rooms"})
+	m.registry.Register(command.Command{ID: "search", Title: "Search", Description: "Search the open room", Category: "Messages"})
+	m.registry.Register(command.Command{ID: "devices", Title: "Devices", Description: "List sessions on this account", Category: "Account"})
+	m.registry.Register(command.Command{ID: "rename-device", Title: "Rename device", Description: "Rename the selected session", Category: "Account"})
+	m.registry.Register(command.Command{ID: "delete-device", Title: "Delete device", Description: "Delete the selected session", Category: "Account"})
+	m.registry.Register(command.Command{ID: "sso", Title: "Log in with SSO", Description: "Open the homeserver login page", Category: "Account"})
+	m.registry.Register(command.Command{ID: "mutual", Title: "Mutual rooms", Description: "Rooms shared with a user", Category: "Rooms"})
+	m.registry.Register(command.Command{ID: "report", Title: "Report message", Description: "Report the selected message", Category: "Messages"})
 	m.reload()
 	return m
 }
@@ -182,10 +207,14 @@ func (m Model) Init() tea.Cmd {
 	if m.client.HasToken() {
 		return tea.Batch(m.waitEvents(), m.resumeCmd())
 	}
-	if m.cfg.Account.Homeserver != "" && m.cfg.Account.UserID != "" {
-		return tea.Batch(m.waitEvents(), func() tea.Msg { return askPassword{} })
+	cmds := []tea.Cmd{m.waitEvents()}
+	if m.cfg.Account.Homeserver != "" {
+		cmds = append(cmds, m.ssoCheckCmd())
 	}
-	return m.waitEvents()
+	if m.cfg.Account.Homeserver != "" && m.cfg.Account.UserID != "" {
+		cmds = append(cmds, func() tea.Msg { return askPassword{} })
+	}
+	return tea.Batch(cmds...)
 }
 
 func (m Model) waitEvents() tea.Cmd {
@@ -224,6 +253,25 @@ func (m Model) joinCmd(room string) tea.Cmd {
 }
 
 type joined struct{ id string }
+
+type pickList struct {
+	kind  string
+	title string
+	items []string
+	ids   []string
+}
+
+type ssoStarted struct {
+	login *matrix.SSOLogin
+	user  string
+	hs    string
+}
+
+type needAuth struct {
+	action string
+	device string
+	name   string
+}
 
 func (m Model) sendCmd(body string, rel matrix.Relation) tea.Cmd {
 	room := m.activeID
@@ -274,6 +322,21 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.reload()
 		m.status = m.client.StatusLine()
 		return m.focusComposer()
+	case pickList:
+		return m.openPick(msg), nil
+	case ssoStarted:
+		m.ssoCancel = msg.login.Cancel
+		if msg.login.Opened {
+			m.status = "waiting for SSO"
+		} else {
+			m.status = msg.login.URL
+		}
+		return m, m.waitSSO(msg)
+	case needAuth:
+		m.pending = msg.name
+		m.deviceID = msg.device
+		m.action = msg.action
+		return m.openPrompt(promptAuth, "Account password")
 	default:
 		if name, ok := chordFromCSIString(fmt.Sprint(msg)); ok {
 			return m.onKey(name, tea.KeyMsg{})
@@ -435,6 +498,8 @@ func (m Model) overlayKey(name string, key tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.switchKey(name, key)
 	case overlayPrompt:
 		return m.promptKey(name, key)
+	case overlayPick:
+		return m.pickKey(name)
 	default:
 		return m, nil
 	}
@@ -535,6 +600,22 @@ func (m Model) submitPrompt(value string) (tea.Model, tea.Cmd) {
 		m, cmd := m.closeOverlay()
 		m.status = "starting verification"
 		return m, tea.Batch(cmd, m.verifyCmd(value))
+	case promptAuth:
+		action := m.action
+		name := m.pending
+		device := m.deviceID
+		m, cmd := m.closeOverlay()
+		m.deviceID = device
+		switch action {
+		case "delete-device":
+			m.status = "deleting device"
+			return m, tea.Batch(cmd, m.deleteDeviceCmd(device, value))
+		case "rename-device":
+			m.status = "renaming device"
+			return m, tea.Batch(cmd, m.renameDeviceCmd(device, name, value))
+		default:
+			return m, cmd
+		}
 	case promptJoin:
 		m, cmd := m.closeOverlay()
 		m.status = "joining"
@@ -613,6 +694,42 @@ func (m Model) runCommand(id string) (tea.Model, tea.Cmd) {
 		m.overlay = overlayNone
 		m.status = m.client.StatusLine()
 		return m, nil
+	case "ignore":
+		msg, ok := m.selectedMessage()
+		if !ok {
+			return m, nil
+		}
+		user := msg.Sender
+		m, cmd := m.closeOverlay()
+		m.status = "ignoring"
+		return m, tea.Batch(cmd, m.ignoreCmd(user, true))
+	case "unignore":
+		return m.openIgnored()
+	case "favourite":
+		return m.tagCmd("favourite")
+	case "low-priority":
+		return m.tagCmd("low")
+	case "clear-tag":
+		return m.tagCmd("clear")
+	case "search":
+		return m.ask(promptName, "search", "Search")
+	case "devices":
+		m, cmd := m.closeOverlay()
+		m.status = "loading devices"
+		return m, tea.Batch(cmd, m.devicesCmd())
+	case "rename-device":
+		m.pending = ""
+		return m.ask(promptName, "rename-device", "Device name")
+	case "delete-device":
+		return m.ask(promptAuth, "delete-device", "Account password")
+	case "sso":
+		m, cmd := m.closeOverlay()
+		m.status = "opening SSO"
+		return m, tea.Batch(cmd, m.ssoCmd())
+	case "mutual":
+		return m.ask(promptTarget, "mutual", "User ID")
+	case "report":
+		return m.ask(promptName, "report", "Reason")
 	case "presence-online", "presence-unavailable", "presence-offline":
 		presence := strings.TrimPrefix(id, "presence-")
 		m.overlay = overlayNone
@@ -647,7 +764,7 @@ func (m Model) openPrompt(kind promptKind, title string) (tea.Model, tea.Cmd) {
 	m.promptIn.Placeholder = title
 	m.promptIn.SetValue("")
 	m.promptIn.EchoMode = textinput.EchoNormal
-	if kind == promptPassword || kind == promptAccount {
+	if kind == promptPassword || kind == promptAccount || kind == promptAuth {
 		m.promptIn.EchoMode = textinput.EchoPassword
 	}
 	return m, m.promptIn.Focus()
@@ -773,8 +890,17 @@ func (m *Model) reload() {
 		m.status = err.Error()
 		return
 	}
+	if tags, err := m.client.DB().ListRoomTags(); err == nil {
+		rooms = matrix.WithRoomTags(rooms, tags)
+	}
 	if members, err := m.client.DB().ListMembers(); err == nil {
 		rooms = matrix.WithDMNames(rooms, m.client.UserID(), members)
+	}
+	m.ignored = map[string]bool{}
+	if ids, err := m.client.DB().ListIgnored(); err == nil {
+		for _, id := range ids {
+			m.ignored[id] = true
+		}
 	}
 	m.rooms = rooms
 	edges, err := m.client.SpaceChildren()
@@ -1052,6 +1178,9 @@ func (m Model) rightBody(outerW, outerH int) string {
 	}
 	for _, mem := range m.members {
 		label := matrix.PresenceMark(mem.Presence) + matrix.SenderLabel(mem.DisplayName, mem.UserID)
+		if m.ignored[mem.UserID] {
+			label += " ignored"
+		}
 		rows = append(rows, m.presenceStyle(mem.Presence).Render(ui.Fit(label, w)))
 	}
 	return ui.Lines(rows, w, h)
@@ -1120,7 +1249,7 @@ func (m Model) centerBody(outerW, outerH int) string {
 func (m Model) roomTitle() string {
 	for _, room := range m.rooms {
 		if room.ID == m.activeID {
-			label := matrix.RoomLabel(room)
+			label := matrix.DisplayLabel(room)
 			if m.successor != "" {
 				label += " · upgraded"
 			}
@@ -1209,6 +1338,8 @@ func (m Model) overlayView() string {
 		return m.listBox("Jump", m.switchIn, roomTitles(m.switchHit), m.picked)
 	case overlayPrompt:
 		return m.promptBox()
+	case overlayPick:
+		return m.pickBox()
 	default:
 		return ""
 	}
@@ -1295,7 +1426,7 @@ func commandTitles(cmds []command.Command) []string {
 func roomTitles(rooms []storage.Room) []string {
 	out := make([]string, len(rooms))
 	for i, room := range rooms {
-		out[i] = matrix.RoomLabel(room)
+		out[i] = matrix.DisplayLabel(room)
 	}
 	return out
 }

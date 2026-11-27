@@ -5,6 +5,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"gitlab.com/nurinet/nurimat/internal/command"
 	"gitlab.com/nurinet/nurimat/internal/matrix"
 	"gitlab.com/nurinet/nurimat/internal/storage"
+	"gitlab.com/nurinet/nurimat/internal/ui"
 )
 
 type typingPulse struct{}
@@ -68,6 +70,21 @@ func (m Model) allow(id string) bool {
 		return m.client.HasSAS()
 	case "hide-recovery":
 		return m.client.HasRecoveryKey()
+	case "ignore", "report":
+		_, ok := m.selectedMessage()
+		return connected && ok
+	case "unignore":
+		return connected && len(m.ignored) > 0
+	case "favourite", "low-priority", "clear-tag", "search":
+		return connected && m.activeID != ""
+	case "devices":
+		return connected
+	case "rename-device", "delete-device":
+		return connected && m.deviceID != ""
+	case "sso":
+		return !connected && m.client.HasSSO()
+	case "mutual":
+		return connected
 	default:
 		return true
 	}
@@ -142,7 +159,11 @@ func (m Model) rejectSASCmd() tea.Cmd {
 
 func (m Model) visibleMessages() []storage.Message {
 	var out []storage.Message
+	self := m.client.UserID()
 	for _, msg := range m.messages {
+		if matrix.HideSender(msg.Sender, self, m.ignored) {
+			continue
+		}
 		if m.threadRoot != "" {
 			if matrix.InThread(msg, m.threadRoot) {
 				out = append(out, msg)
@@ -396,6 +417,23 @@ func (m Model) submitAction(value string) (tea.Model, tea.Cmd) {
 			}
 			return matrix.UIEvent{Kind: matrix.EventStatus, Text: "knocked"}
 		})
+	case "search":
+		m.status = "searching"
+		return m, tea.Batch(cmd, m.searchCmd(room, value))
+	case "report":
+		msg, ok := m.selectedMessage()
+		if !ok {
+			return m, cmd
+		}
+		m.status = "reporting"
+		return m, tea.Batch(cmd, m.reportCmd(room, msg.EventID, value))
+	case "mutual":
+		m.status = "looking up rooms"
+		return m, tea.Batch(cmd, m.mutualCmd(value))
+	case "rename-device":
+		device := m.deviceID
+		m.status = "renaming device"
+		return m, tea.Batch(cmd, m.renameDeviceCmd(device, value, ""))
 	case "create":
 		m.status = "creating"
 		return m, tea.Batch(cmd, func() tea.Msg {
@@ -500,4 +538,279 @@ func (m Model) downloadSelected() (tea.Model, tea.Cmd) {
 		}
 		return matrix.UIEvent{Kind: matrix.EventStatus, Text: path}
 	}
+}
+
+func (m Model) ignoreCmd(user string, add bool) tea.Cmd {
+	return func() tea.Msg {
+		var err error
+		if add {
+			err = m.client.Ignore(m.client.Context(), user)
+		} else {
+			err = m.client.Unignore(m.client.Context(), user)
+		}
+		if err != nil {
+			return matrix.UIEvent{Kind: matrix.EventError, Err: err}
+		}
+		return matrix.UIEvent{Kind: matrix.EventSynced}
+	}
+}
+
+func (m Model) openIgnored() (tea.Model, tea.Cmd) {
+	var items, ids []string
+	for id := range m.ignored {
+		items = append(items, id)
+		ids = append(ids, id)
+	}
+	return m.openPick(pickList{kind: "unignore", title: "Unignore", items: items, ids: ids}), nil
+}
+
+func (m Model) tagCmd(kind string) (tea.Model, tea.Cmd) {
+	room := m.activeID
+	m, cmd := m.closeOverlay()
+	m.status = "updating tag"
+	return m, tea.Batch(cmd, func() tea.Msg {
+		var err error
+		switch kind {
+		case "favourite":
+			err = m.client.SetFavourite(m.client.Context(), room)
+		case "low":
+			err = m.client.SetLowPriority(m.client.Context(), room)
+		default:
+			err = m.client.ClearTag(m.client.Context(), room)
+		}
+		if err != nil {
+			return matrix.UIEvent{Kind: matrix.EventError, Err: err}
+		}
+		return matrix.UIEvent{Kind: matrix.EventSynced}
+	})
+}
+
+func (m Model) searchCmd(room, term string) tea.Cmd {
+	return func() tea.Msg {
+		hits, err := m.client.Search(m.client.Context(), room, term)
+		if err != nil {
+			return matrix.UIEvent{Kind: matrix.EventError, Err: err}
+		}
+		items := make([]string, len(hits))
+		ids := make([]string, len(hits))
+		for i, hit := range hits {
+			items[i] = hit.Body
+			if !hit.InTimeline {
+				items[i] += " (not in the local timeline)"
+			}
+			ids[i] = hit.EventID
+		}
+		return pickList{kind: "search", title: "Search", items: items, ids: ids}
+	}
+}
+
+func (m Model) devicesCmd() tea.Cmd {
+	return func() tea.Msg {
+		devices, err := m.client.Devices(m.client.Context())
+		if err != nil {
+			return matrix.UIEvent{Kind: matrix.EventError, Err: err}
+		}
+		items := make([]string, len(devices))
+		ids := make([]string, len(devices))
+		for i, device := range devices {
+			items[i] = device.Name + " " + device.ID
+			if device.Current {
+				items[i] += " this device"
+			}
+			ids[i] = device.ID
+		}
+		return pickList{kind: "device", title: "Devices", items: items, ids: ids}
+	}
+}
+
+func (m Model) renameDeviceCmd(device, name, password string) tea.Cmd {
+	return func() tea.Msg {
+		err := m.client.RenameDevice(m.client.Context(), device, name, password)
+		if errors.Is(err, matrix.ErrNeedAuth) {
+			return needAuth{action: "rename-device", device: device, name: name}
+		}
+		if err != nil {
+			return matrix.UIEvent{Kind: matrix.EventError, Err: err}
+		}
+		return matrix.UIEvent{Kind: matrix.EventStatus, Text: "device renamed"}
+	}
+}
+
+func (m Model) deleteDeviceCmd(device, password string) tea.Cmd {
+	return func() tea.Msg {
+		err := m.client.DeleteDevice(m.client.Context(), device, password)
+		if errors.Is(err, matrix.ErrNeedAuth) {
+			return needAuth{action: "delete-device", device: device}
+		}
+		if err != nil {
+			return matrix.UIEvent{Kind: matrix.EventError, Err: err}
+		}
+		return matrix.UIEvent{Kind: matrix.EventSynced}
+	}
+}
+
+func (m Model) mutualCmd(user string) tea.Cmd {
+	return func() tea.Msg {
+		rooms, err := m.client.MutualRooms(m.client.Context(), user)
+		if err != nil {
+			return matrix.UIEvent{Kind: matrix.EventError, Err: err}
+		}
+		items := make([]string, len(rooms))
+		ids := make([]string, len(rooms))
+		for i, room := range rooms {
+			items[i] = matrix.DisplayLabel(room)
+			ids[i] = room.ID
+		}
+		return pickList{kind: "mutual", title: "Mutual rooms", items: items, ids: ids}
+	}
+}
+
+func (m Model) reportCmd(room, eventID, reason string) tea.Cmd {
+	return func() tea.Msg {
+		if err := m.client.Report(m.client.Context(), room, eventID, reason); err != nil {
+			return matrix.UIEvent{Kind: matrix.EventError, Err: err}
+		}
+		return matrix.UIEvent{Kind: matrix.EventStatus, Text: "report sent"}
+	}
+}
+
+func (m Model) ssoCheckCmd() tea.Cmd {
+	hs, user := m.cfg.Account.Homeserver, m.cfg.Account.UserID
+	return func() tea.Msg {
+		_, _ = m.client.CheckSSO(m.client.Context(), hs, user)
+		return nil
+	}
+}
+
+func (m Model) ssoCmd() tea.Cmd {
+	hs, user := m.cfg.Account.Homeserver, m.cfg.Account.UserID
+	return func() tea.Msg {
+		login, err := matrix.BeginSSO(m.client.Context(), hs)
+		if err != nil {
+			return matrix.UIEvent{Kind: matrix.EventError, Err: err}
+		}
+		return ssoStarted{login: login, user: user, hs: hs}
+	}
+}
+
+func (m Model) waitSSO(msg ssoStarted) tea.Cmd {
+	return func() tea.Msg {
+		token, ok := <-msg.login.Token
+		if msg.login.Cancel != nil {
+			msg.login.Cancel()
+		}
+		if !ok || token == "" {
+			return matrix.UIEvent{Kind: matrix.EventError, Err: errors.New("sso login was not finished")}
+		}
+		if err := m.client.FinishSSO(m.client.Context(), msg.hs, msg.user, token); err != nil {
+			return matrix.UIEvent{Kind: matrix.EventError, Err: err}
+		}
+		return matrix.UIEvent{Kind: matrix.EventSynced}
+	}
+}
+
+func (m Model) openPick(list pickList) Model {
+	m.overlay = overlayPick
+	m.pickKind = list.kind
+	m.pickTitle = list.title
+	m.pickItems = list.items
+	m.pickIDs = list.ids
+	m.picked = 0
+	return m
+}
+
+func (m Model) pickKey(name string) (tea.Model, tea.Cmd) {
+	switch name {
+	case "up":
+		m.picked = move(m.picked, -1, len(m.pickItems))
+		return m, nil
+	case "down":
+		m.picked = move(m.picked, 1, len(m.pickItems))
+		return m, nil
+	case "enter":
+		return m.choosePick()
+	default:
+		return m, nil
+	}
+}
+
+func (m Model) choosePick() (tea.Model, tea.Cmd) {
+	if m.picked < 0 || m.picked >= len(m.pickIDs) {
+		return m, nil
+	}
+	id := m.pickIDs[m.picked]
+	kind := m.pickKind
+	label := ""
+	if m.picked < len(m.pickItems) {
+		label = m.pickItems[m.picked]
+	}
+	m.overlay = overlayNone
+	switch kind {
+	case "unignore":
+		m.status = "unignoring"
+		return m, m.ignoreCmd(id, false)
+	case "device":
+		m.deviceID = id
+		m.status = id
+		return m, nil
+	case "mutual":
+		m.activeID = id
+		m.reload()
+		m.status = m.client.StatusLine()
+		return m, nil
+	case "search":
+		if strings.Contains(label, "not in the local timeline") {
+			m.status = "not in the local timeline"
+			return m, nil
+		}
+		if !m.selectEvent(id) {
+			m.status = "not in the local timeline"
+			return m, nil
+		}
+		m.status = "selected"
+		return m, nil
+	default:
+		return m, nil
+	}
+}
+
+func (m *Model) selectEvent(id string) bool {
+	visible := m.visibleMessages()
+	for i, msg := range visible {
+		if msg.EventID == id {
+			m.msgIndex = i
+			m.selected = id
+			return true
+		}
+	}
+	return false
+}
+
+func (m Model) pickBox() string {
+	var b strings.Builder
+	b.WriteString(m.pickTitle)
+	b.WriteString("\n\n")
+	if len(m.pickItems) == 0 {
+		b.WriteString(m.styles.Dim.Render("nothing to show"))
+	}
+	limit := len(m.pickItems)
+	if limit > 10 {
+		limit = 10
+	}
+	start := 0
+	if m.picked >= limit {
+		start = m.picked - limit + 1
+	}
+	for i := start; i < len(m.pickItems) && i < start+limit; i++ {
+		line := ui.Fit(m.pickItems[i], 46)
+		if i == m.picked {
+			line = m.styles.OverlayOn.Render(line)
+		}
+		if i > start || len(m.pickItems) > 0 {
+			b.WriteByte('\n')
+		}
+		b.WriteString(line)
+	}
+	b.WriteString("\n\nEnter selects · Esc closes")
+	return m.styles.Overlay.Width(52).Render(b.String())
 }

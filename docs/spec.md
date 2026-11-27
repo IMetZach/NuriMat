@@ -65,3 +65,13 @@ The password is prompted in the terminal. The access token and `device_id` are s
 - SAS verification is emoji and decimal only. Verify user, Accept verification, SAS matches, and SAS differs are palette commands. QR is not offered
 - `[features] encryption = false` skips the Olm machine. An encrypted room then refuses to send
 
+## Phase 4
+
+- `m.ignored_user_list` hides that person's messages and skips their unread count. The member line stays, with the suffix `ignored`. Ignore user and Unignore are palette commands
+- Room account data `m.tag`: Favourite and Low priority sort inside the room's existing band, prefixed `fav` or `low`. Clear tag removes both. A room tagged `m.server_notice` stays in Group Chats and is prefixed `notice`
+- `POST /_matrix/client/v3/search` searches the open room. Enter selects a hit that is already stored. Otherwise the status line says it is not in the local timeline
+- `GET /_matrix/client/v3/devices`, `PUT /_matrix/client/v3/devices/{deviceId}`, and `DELETE /_matrix/client/v3/devices/{deviceId}` list, rename, and delete sessions. Interactive auth asks for the account password and does not store it. Deleting this session clears the access token and removes `crypto.db`
+- `GET /_matrix/client/v3/login` shows Log in with SSO when a flow is `m.login.sso`. The browser returns to `127.0.0.1`, and `POST /_matrix/client/v3/login` uses `m.login.token`. The login token is not stored. Password login stays
+- `GET /_matrix/client/v3/user/{userId}/mutual_rooms` lists shared rooms. Enter opens one
+- `POST /_matrix/client/v3/rooms/{roomId}/report/{eventId}` reports the selected message. The message stays in the buffer
+
