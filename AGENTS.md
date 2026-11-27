@@ -5,7 +5,7 @@
 - **Binary:** `nurimat` (display: NuriMat)
 - **Module:** `gitlab.com/nurinet/nurimat`
 - **Suite:** NuriNet
-- **Scope now:** Phase 6, specified in [PHASE-6.md](PHASE-6.md). Phase 0 is [PHASE-0.md](PHASE-0.md)
+- **Scope now:** Phase 6 is in the client, specified in [PHASE-6.md](PHASE-6.md). Phase 0 is [PHASE-0.md](PHASE-0.md)
 - **Olm:** build and test with `CGO_ENABLED=0` and `-tags goolm` (see the Makefile). That selects mautrix's pure-Go Olm. Do not link libolm
 
 ## Conventions

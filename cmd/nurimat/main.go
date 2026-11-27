@@ -14,6 +14,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"gitlab.com/nurinet/nurimat/internal/app"
+	"gitlab.com/nurinet/nurimat/internal/command"
 	"gitlab.com/nurinet/nurimat/internal/config"
 	"gitlab.com/nurinet/nurimat/internal/matrix"
 	"gitlab.com/nurinet/nurimat/internal/storage"
@@ -43,6 +44,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("config: %w", err)
 	}
+	cfg.UseCommandIDs(command.IDs)
 	theme, err := ui.LoadTheme(cfg.UI.Theme, cfg.ThemeSearchPaths(app.BuiltinThemesDir()))
 	if err != nil && logger != nil {
 		logger.Warn("theme", "err", err)

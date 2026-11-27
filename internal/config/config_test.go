@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"gitlab.com/nurinet/nurimat/internal/command"
 )
 
 func TestDefaultsWhenMissing(t *testing.T) {
@@ -20,6 +22,7 @@ func TestDefaultsWhenMissing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	cfg.UseCommandIDs(command.IDs)
 	if cfg.UI.Theme != "monokai-neon" || cfg.UI.RoomListWidth != 30 || cfg.UI.MemberListWidth != 24 {
 		t.Fatalf("ui defaults: %+v", cfg.UI)
 	}
@@ -60,6 +63,7 @@ func TestPartialFileKeepsDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	cfg.UseCommandIDs(command.IDs)
 	if cfg.UI.Theme != "other" {
 		t.Fatalf("theme: %q", cfg.UI.Theme)
 	}
@@ -82,6 +86,7 @@ func TestSaveOmitsPassword(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	cfg.UseCommandIDs(command.IDs)
 	cfg.UI.ShowMembers = false
 	cfg.Paths.URLGrabber = "~/NuriNet/NuriMat"
 	cfg.Paths.Messages = "/tmp/nurimat-messages"
@@ -101,6 +106,7 @@ func TestSaveOmitsPassword(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	again.UseCommandIDs(command.IDs)
 	if again.UI.ShowMembers || again.Account.UserID != "@user:example.org" {
 		t.Fatalf("round trip: %+v", again)
 	}

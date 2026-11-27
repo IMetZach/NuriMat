@@ -312,11 +312,11 @@ The URL grabber and the quick switcher that skips space names are in the client.
 ### Phase 6 – Coverage
 
 The build order is in [PHASE-6.md](PHASE-6.md).
-- [ ] `docs/spec.md` describes the client as it is, including a CLI-profile module table
-- [ ] README has a Supported spec section that points at `docs/spec.md`
-- [ ] Rendering, edits, replies, and redaction stay covered by a unit test. Do not duplicate tests that already pass
-- [ ] One integration test, skipped unless `NURIMAT_INTEGRATION=1`
-- [ ] `internal/config` and `internal/ui` stay free of nurimat-only types so they can move into a shared module later
+- [x] `docs/spec.md` describes the client as it is, including a CLI-profile module table
+- [x] README has a Supported spec section that points at `docs/spec.md`
+- [x] Rendering, edits, replies, and redaction stay covered by a unit test. Do not duplicate tests that already pass
+- [x] One integration test, skipped unless `NURIMAT_INTEGRATION=1`
+- [x] `internal/config` and `internal/ui` stay free of nurimat-only types so they can move into a shared module later
 
 ---
 
@@ -415,4 +415,4 @@ Shared themes can live in `~/.config/nuri/themes/` and be referenced by any Nuri
 
 ## Next steps
 
-Phase 6 is the next build. The order is [PHASE-6.md](PHASE-6.md). Phases 0–5 are in the client, as are the URL grabber and the quick switcher that skips spaces. SSO, search, deleting a device, image packs, and the member search still need a homeserver before they are called done by hand.
+Phase 6 is in the client. The order was [PHASE-6.md](PHASE-6.md). `docs/spec.md` lists the modules, and the README points at it. The integration test stays skipped unless `NURIMAT_INTEGRATION=1`. SSO, search, deleting a device, image packs, and the member search still need a homeserver before they are called done by hand.

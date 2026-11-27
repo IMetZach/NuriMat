@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/knadh/koanf/parsers/toml"
@@ -24,6 +25,7 @@ type Config struct {
 	ConfigDir   string      `koanf:"-"`
 	SharedDir   string      `koanf:"-"`
 	Path        string      `koanf:"-"`
+	CommandIDs  []string    `koanf:"-"`
 }
 
 // UIConfig is the terminal layout.
@@ -224,7 +226,20 @@ func (c *Config) applyDefaults() {
 	if c.Account.DeviceName == "" {
 		c.Account.DeviceName = "nurimat"
 	}
-	c.ensureCommands()
+}
+
+// UseCommandIDs records the palette ids this config can bind. A missing entry
+// is stored as an empty chord. The list is not read from the TOML file.
+func (c *Config) UseCommandIDs(ids []string) {
+	c.CommandIDs = append([]string(nil), ids...)
+	if c.Keybindings.Commands == nil {
+		c.Keybindings.Commands = map[string]string{}
+	}
+	for _, id := range c.CommandIDs {
+		if _, ok := c.Keybindings.Commands[id]; !ok {
+			c.Keybindings.Commands[id] = ""
+		}
+	}
 }
 
 // Save writes the known fields to config.toml. It never writes a password.
@@ -244,7 +259,7 @@ func (c Config) Save() error {
 		c.Keybindings.PrevMessage, c.Keybindings.NextMessage, c.Keybindings.Reply, c.Keybindings.React, c.Keybindings.Redact, c.Keybindings.Edit)
 	b.WriteString("[keybindings.commands]\n")
 	commands := c.Keybindings.Commands
-	for _, id := range CommandIDs {
+	for _, id := range c.commandIDsToSave() {
 		fmt.Fprintf(&b, "%q = %q\n", id, commands[id])
 	}
 	b.WriteByte('\n')
@@ -255,6 +270,27 @@ func (c Config) Save() error {
 	fmt.Fprintf(&b, "[paths]\nurl_grabber = %q\nmessages = %q\n",
 		c.Paths.URLGrabber, c.Paths.Messages)
 	return os.WriteFile(c.Path, []byte(b.String()), 0o644)
+}
+
+func (c Config) commandIDsToSave() []string {
+	seen := map[string]bool{}
+	ids := make([]string, 0, len(c.CommandIDs)+len(c.Keybindings.Commands))
+	for _, id := range c.CommandIDs {
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		ids = append(ids, id)
+	}
+	var extra []string
+	for id := range c.Keybindings.Commands {
+		if id == "" || seen[id] {
+			continue
+		}
+		extra = append(extra, id)
+	}
+	sort.Strings(extra)
+	return append(ids, extra...)
 }
 
 // ThemeSearchPaths returns directories searched for theme files.

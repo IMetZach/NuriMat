@@ -11,3 +11,4 @@
 - The quick switcher lists joined chats and skips space names.
 - A code block is drawn as a frame. The language is on the frame when the message names one.
 - Save message writes the selected message to `<event id>.txt` in the URL grabber directory. `[paths]` can change that directory and the grabber directory.
+- The README and the spec list the modules this client speaks.

@@ -1,6 +1,32 @@
-# NuriMat phase 0
+# What NuriMat speaks
 
-NuriMat speaks only the Client-Server API in this phase. Later phases extend this list. The build order is [PHASE-0.md](../PHASE-0.md).
+NuriMat is a terminal Matrix client. It uses the Client-Server API. This file lists what the binary does today. The sections after the table name the calls, grouped by the phase that added them.
+
+## Modules
+
+The target is the [CLI profile](https://spec.matrix.org/latest/client-server-api/#feature-profiles) plus the optional modules a terminal client still needs.
+
+| Module | In this client |
+|--------|----------------|
+| Instant messaging | Send and show `m.text`, `m.emote`, and `m.notice`. Images, files, audio, video, locations, and stickers show their text. A code block is a frame, with the language when the message names one. |
+| Direct messaging | `m.direct`. A direct chat is a room in the list, marked as a person. |
+| Presence | Show and set online, unavailable, and offline. |
+| Receipts | Send and show read receipts. |
+| Typing | Show typing and send it while composing. |
+| Room history visibility | Honor `m.room.history_visibility` when backfilling. |
+| Room upgrades | Follow the successor room. Stop sending into the old room. |
+| End-to-end encryption | Megolm, device keys, cross-signing, SAS emoji, secret storage, and key backup. |
+| Spaces | Each joined space is a tree of channels in the sidebar. |
+| Ignore list | Hide an ignored user's messages. |
+| Room tags | Favourite and low priority. |
+| Search | Server-side search in the open room. |
+| Devices | List, rename, and delete sessions. |
+| SSO | `m.login.sso` when the homeserver offers it. This is not a full OIDC client. |
+| Mutual rooms | Rooms shared with a member of the open room. |
+| Reports | Report the selected message. |
+| URL grabber | Local. Off unless the room or `[features] url_grabber` turns it on. Save message writes `<event id>.txt` in the same directory unless `[paths] messages` says otherwise. |
+
+Out of scope: push notifications, guest access, OpenID, third-party invites, third-party networks, server administration, and policy lists.
 
 ## Discovery and session
 
@@ -68,7 +94,7 @@ The password is prompted in the terminal. The access token and `device_id` are s
 ## Phase 4
 
 - `m.ignored_user_list` hides that person's messages and skips their unread count. The member line stays, with the suffix `ignored`. Ignore user and Unignore are palette commands
-- Room account data `m.tag`: Favourite and Low priority sort inside the room's existing band, prefixed `fav` or `low`. Clear tag removes both. A room tagged `m.server_notice` stays in Group Chats and is prefixed `notice`
+- Room account data `m.tag`: Favourite sorts above the rest of its band and is marked with a yellow diamond. Low priority sorts below and is prefixed `low`. Clear tag removes both. A room tagged `m.server_notice` stays in Group Chats and is prefixed `notice`
 - `POST /_matrix/client/v3/search` searches the open room. Enter selects a hit that is already stored. Otherwise the status line says it is not in the local timeline
 - `GET /_matrix/client/v3/devices`, `PUT /_matrix/client/v3/devices/{deviceId}`, and `DELETE /_matrix/client/v3/devices/{deviceId}` list, rename, and delete sessions. Interactive auth asks for the account password and does not store it. Deleting this session clears the access token and removes `crypto.db`
 - `GET /_matrix/client/v3/login` shows Log in with SSO when a flow is `m.login.sso`. The browser returns to `127.0.0.1`, and `POST /_matrix/client/v3/login` uses `m.login.token`. The login token is not stored. Password login stays

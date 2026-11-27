@@ -1,12 +1,12 @@
 // Copyright (C) 2026 NuriNet contributors
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-package config
+package command
 
-// CommandIDs are the palette commands that can be bound under [keybindings.commands].
-// Commands that already have a top-level chord are still listed. Their entry stays empty
-// unless someone sets one. applyDefaults does not invent a chord for an empty entry.
-var CommandIDs = []string{
+// IDs are the palette commands that can be bound under [keybindings.commands].
+// Commands that already have a top-level chord are still listed. An empty entry
+// stays unbound. Nothing here invents a chord.
+var IDs = []string{
 	"login",
 	"join",
 	"toggle-left",
@@ -54,15 +54,4 @@ var CommandIDs = []string{
 	"report",
 	"url-grabber",
 	"about",
-}
-
-func (c *Config) ensureCommands() {
-	if c.Keybindings.Commands == nil {
-		c.Keybindings.Commands = map[string]string{}
-	}
-	for _, id := range CommandIDs {
-		if _, ok := c.Keybindings.Commands[id]; !ok {
-			c.Keybindings.Commands[id] = ""
-		}
-	}
 }

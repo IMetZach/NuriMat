@@ -1069,7 +1069,7 @@ func matchKey(name, binding string) bool {
 // when the room list is focused, so it does not eat a letter in the composer.
 // A chord that contains "+" matches while typing, the same as reply and react.
 func (m Model) boundCommand(name string) (string, bool) {
-	for _, id := range config.CommandIDs {
+	for _, id := range command.IDs {
 		binding := m.cfg.Keybindings.Commands[id]
 		if !matchKey(name, binding) {
 			continue
@@ -1547,7 +1547,7 @@ func (m Model) helpBox() string {
 		formatKeyLine(k.Redact, "redact the selected message"),
 		formatKeyLine("enter", "open a room, or send"),
 	}
-	for _, id := range config.CommandIDs {
+	for _, id := range command.IDs {
 		chord := k.Commands[id]
 		if chord == "" {
 			continue
