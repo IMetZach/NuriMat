@@ -51,6 +51,9 @@ const (
 	promptTarget
 	promptRoom
 	promptName
+	promptAccount
+	promptRecovery
+	promptVerify
 )
 
 // Model is the phase 0 terminal UI.
@@ -163,6 +166,13 @@ func New(cfg config.Config, theme ui.Theme, client *matrix.Client, log *slog.Log
 	m.registry.Register(command.Command{ID: "close-thread", Title: "Close thread", Description: "Return to the room", Category: "Messages"})
 	m.registry.Register(command.Command{ID: "upload", Title: "Upload file", Description: "Send a local file", Category: "Messages"})
 	m.registry.Register(command.Command{ID: "download", Title: "Download file", Description: "Save the selected file into the cache", Category: "Messages"})
+	m.registry.Register(command.Command{ID: "setup-recovery", Title: "Set up recovery", Description: "Create cross-signing, secret storage, and key backup", Category: "Encryption"})
+	m.registry.Register(command.Command{ID: "unlock-recovery", Title: "Unlock recovery", Description: "Enter a recovery key", Category: "Encryption"})
+	m.registry.Register(command.Command{ID: "hide-recovery", Title: "Hide recovery key", Description: "Remove the recovery key from the status line", Category: "Encryption"})
+	m.registry.Register(command.Command{ID: "verify", Title: "Verify user", Description: "Start an emoji SAS verification", Category: "Encryption"})
+	m.registry.Register(command.Command{ID: "accept-verification", Title: "Accept verification", Description: "Accept an incoming verification request", Category: "Encryption"})
+	m.registry.Register(command.Command{ID: "sas-match", Title: "SAS matches", Description: "Confirm the emoji or decimals match", Category: "Encryption"})
+	m.registry.Register(command.Command{ID: "sas-differ", Title: "SAS differs", Description: "Cancel because the emoji or decimals differ", Category: "Encryption"})
 	m.reload()
 	return m
 }
@@ -513,6 +523,18 @@ func (m Model) submitPrompt(value string) (tea.Model, tea.Cmd) {
 		m, cmd := m.closeOverlay()
 		m.status = "logging in"
 		return m, tea.Batch(cmd, m.loginCmd(value))
+	case promptAccount:
+		m, cmd := m.closeOverlay()
+		m.status = "setting up recovery"
+		return m, tea.Batch(cmd, m.recoverySetupCmd(value))
+	case promptRecovery:
+		m, cmd := m.closeOverlay()
+		m.status = "unlocking recovery"
+		return m, tea.Batch(cmd, m.recoveryUnlockCmd(value))
+	case promptVerify:
+		m, cmd := m.closeOverlay()
+		m.status = "starting verification"
+		return m, tea.Batch(cmd, m.verifyCmd(value))
 	case promptJoin:
 		m, cmd := m.closeOverlay()
 		m.status = "joining"
@@ -571,6 +593,26 @@ func (m Model) runCommand(id string) (tea.Model, tea.Cmd) {
 		return m.ask(promptName, "upload", "File path")
 	case "download":
 		return m.downloadSelected()
+	case "setup-recovery":
+		return m.openPrompt(promptAccount, "Account password")
+	case "unlock-recovery":
+		return m.openPrompt(promptRecovery, "Recovery key")
+	case "verify":
+		return m.openPrompt(promptVerify, "User ID")
+	case "accept-verification":
+		m, cmd := m.closeOverlay()
+		return m, tea.Batch(cmd, m.acceptVerificationCmd())
+	case "sas-match":
+		m, cmd := m.closeOverlay()
+		return m, tea.Batch(cmd, m.confirmSASCmd())
+	case "sas-differ":
+		m, cmd := m.closeOverlay()
+		return m, tea.Batch(cmd, m.rejectSASCmd())
+	case "hide-recovery":
+		m.client.HideRecoveryKey()
+		m.overlay = overlayNone
+		m.status = m.client.StatusLine()
+		return m, nil
 	case "presence-online", "presence-unavailable", "presence-offline":
 		presence := strings.TrimPrefix(id, "presence-")
 		m.overlay = overlayNone
@@ -605,7 +647,7 @@ func (m Model) openPrompt(kind promptKind, title string) (tea.Model, tea.Cmd) {
 	m.promptIn.Placeholder = title
 	m.promptIn.SetValue("")
 	m.promptIn.EchoMode = textinput.EchoNormal
-	if kind == promptPassword {
+	if kind == promptPassword || kind == promptAccount {
 		m.promptIn.EchoMode = textinput.EchoPassword
 	}
 	return m, m.promptIn.Focus()
@@ -730,6 +772,9 @@ func (m *Model) reload() {
 	if err != nil {
 		m.status = err.Error()
 		return
+	}
+	if members, err := m.client.DB().ListMembers(); err == nil {
+		rooms = matrix.WithDMNames(rooms, m.client.UserID(), members)
 	}
 	m.rooms = rooms
 	edges, err := m.client.SpaceChildren()
@@ -882,7 +927,11 @@ func (m Model) mainView() string {
 		parts = append(parts, ui.Pane(m.rightBody(rightW, bodyH), rightW, bodyH, m.theme.Border, m.theme.Background, m.theme.Foreground))
 	}
 	body := lipgloss.JoinHorizontal(lipgloss.Top, parts...)
-	status := m.styles.Status.Width(m.width).Render(ui.Fit(m.status, m.width))
+	statusText := m.status
+	if m.roomEncrypted() {
+		statusText += " · encrypted"
+	}
+	status := m.styles.Status.Width(m.width).Render(ui.Fit(statusText, m.width))
 	return lipgloss.JoinVertical(lipgloss.Left, body, status)
 }
 
@@ -938,11 +987,20 @@ func inner(outer int) int {
 
 func (m Model) leftBody(outerW, outerH int) string {
 	w, h := inner(outerW), inner(outerH)
+	encrypted := map[string]bool{}
+	for _, room := range m.rooms {
+		if room.Encrypted {
+			encrypted[room.ID] = true
+		}
+	}
 	var rows []string
 	selectable := 0
 	cursorRow := 0
 	for _, line := range m.lines {
 		text := line.Text
+		if line.Selectable() && encrypted[line.RoomID] {
+			text = "e2e " + text
+		}
 		badge := false
 		if line.Selectable() {
 			if u, ok := m.unread[line.RoomID]; ok && u.Count > 0 {
@@ -1066,6 +1124,9 @@ func (m Model) roomTitle() string {
 			if m.successor != "" {
 				label += " · upgraded"
 			}
+			if room.Encrypted {
+				label += " · encrypted"
+			}
 			if m.threadRoot != "" {
 				label += " · thread"
 			}
@@ -1174,6 +1235,8 @@ func (m Model) helpBox() string {
 		formatKeyLine(k.React, "react to the selected message"),
 		formatKeyLine(k.Redact, "redact the selected message"),
 		formatKeyLine("enter", "open a room, or send"),
+		"",
+		"e2e marks an encrypted room. Recovery and SAS live in the palette.",
 		"",
 		"Esc closes this overlay.",
 	}

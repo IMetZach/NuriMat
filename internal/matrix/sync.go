@@ -88,6 +88,7 @@ func (c *Client) onSync(_ context.Context, resp *mautrix.RespSync, _ string) boo
 	for roomID := range resp.Rooms.Leave {
 		_ = c.db.DeleteRoom(roomID.String())
 	}
+	c.warnCrossSigning(c.root)
 	c.emit(UIEvent{Kind: EventSynced})
 	return true
 }
@@ -201,6 +202,8 @@ func (c *Client) applyOne(ev *event.Event, userID string, accountData, live bool
 		c.applySpaceParent(ev)
 	case event.StatePowerLevels.Type:
 		c.applyPower(ev)
+	case event.StateEncryption.Type:
+		_ = c.db.SetEncrypted(ev.RoomID.String(), true)
 	case event.StateHistoryVisibility.Type:
 		if err := ev.Content.ParseRaw(ev.Type); err != nil {
 			return false
@@ -279,6 +282,15 @@ func (c *Client) applySpaceParent(ev *event.Event) {
 func (c *Client) storeEncrypted(ev *event.Event, self string, live bool) {
 	if ev.ID == "" || ev.RoomID == "" {
 		return
+	}
+	c.mu.Lock()
+	helper := c.crypto
+	c.mu.Unlock()
+	if helper != nil {
+		if dec, err := helper.Decrypt(c.root, ev); err == nil && dec != nil {
+			c.storeDecrypted(dec, self, live)
+			return
+		}
 	}
 	fresh := !c.db.HasMessage(ev.RoomID.String(), ev.ID.String())
 	_ = c.db.UpsertMessage(storage.Message{

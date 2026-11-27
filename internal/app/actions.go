@@ -60,8 +60,83 @@ func (m Model) allow(id string) bool {
 		return connected && m.activeID != ""
 	case "close-thread":
 		return m.threadRoot != ""
+	case "setup-recovery", "unlock-recovery", "verify":
+		return m.client.HasCrypto()
+	case "accept-verification":
+		return m.client.HasVerificationRequest()
+	case "sas-match", "sas-differ":
+		return m.client.HasSAS()
+	case "hide-recovery":
+		return m.client.HasRecoveryKey()
 	default:
 		return true
+	}
+}
+
+func (m Model) roomEncrypted() bool {
+	for _, room := range m.rooms {
+		if room.ID == m.activeID {
+			return room.Encrypted
+		}
+	}
+	return false
+}
+
+func (m Model) recoverySetupCmd(password string) tea.Cmd {
+	return func() tea.Msg {
+		key, err := m.client.SetupRecovery(m.client.Context(), password)
+		if key != "" {
+			return matrix.UIEvent{Kind: matrix.EventSynced}
+		}
+		if err != nil {
+			return matrix.UIEvent{Kind: matrix.EventError, Err: err}
+		}
+		return matrix.UIEvent{Kind: matrix.EventSynced}
+	}
+}
+
+func (m Model) recoveryUnlockCmd(key string) tea.Cmd {
+	return func() tea.Msg {
+		if err := m.client.UnlockRecovery(m.client.Context(), key); err != nil {
+			return matrix.UIEvent{Kind: matrix.EventError, Err: err}
+		}
+		return matrix.UIEvent{Kind: matrix.EventStatus, Text: "recovery unlocked"}
+	}
+}
+
+func (m Model) verifyCmd(user string) tea.Cmd {
+	return func() tea.Msg {
+		if err := m.client.StartVerification(m.client.Context(), user); err != nil {
+			return matrix.UIEvent{Kind: matrix.EventError, Err: err}
+		}
+		return matrix.UIEvent{Kind: matrix.EventStatus, Text: "verification requested"}
+	}
+}
+
+func (m Model) acceptVerificationCmd() tea.Cmd {
+	return func() tea.Msg {
+		if err := m.client.AcceptVerification(m.client.Context()); err != nil {
+			return matrix.UIEvent{Kind: matrix.EventError, Err: err}
+		}
+		return matrix.UIEvent{Kind: matrix.EventStatus, Text: "verification accepted"}
+	}
+}
+
+func (m Model) confirmSASCmd() tea.Cmd {
+	return func() tea.Msg {
+		if err := m.client.ConfirmSAS(m.client.Context()); err != nil {
+			return matrix.UIEvent{Kind: matrix.EventError, Err: err}
+		}
+		return matrix.UIEvent{Kind: matrix.EventSynced}
+	}
+}
+
+func (m Model) rejectSASCmd() tea.Cmd {
+	return func() tea.Msg {
+		if err := m.client.RejectSAS(m.client.Context()); err != nil {
+			return matrix.UIEvent{Kind: matrix.EventError, Err: err}
+		}
+		return matrix.UIEvent{Kind: matrix.EventStatus, Text: "verification cancelled"}
 	}
 }
 

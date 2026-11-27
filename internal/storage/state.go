@@ -4,9 +4,50 @@
 package storage
 
 import (
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
+	"path/filepath"
 )
+
+// SetEncrypted records that the room has m.room.encryption.
+func (db *DB) SetEncrypted(roomID string, on bool) error {
+	if err := db.EnsureRoom(roomID); err != nil {
+		return err
+	}
+	value := 0
+	if on {
+		value = 1
+	}
+	_, err := db.sql.Exec(`UPDATE rooms SET encrypted = ? WHERE id = ?`, value, roomID)
+	return err
+}
+
+// PickleKey returns the local Olm pickle key, creating it on first use.
+// It lives in the state database, never in config.toml.
+func (db *DB) PickleKey() ([]byte, error) {
+	raw, err := db.LoadAccountData("nurimat.pickle")
+	if err != nil {
+		return nil, err
+	}
+	if len(raw) > 0 {
+		return hex.DecodeString(string(raw))
+	}
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return nil, err
+	}
+	if err := db.SaveAccountData("nurimat.pickle", []byte(hex.EncodeToString(buf))); err != nil {
+		return nil, err
+	}
+	return buf, nil
+}
+
+// CryptoPath is the Megolm store beside the state database.
+func (db *DB) CryptoPath() string {
+	return filepath.Join(filepath.Dir(db.path), "crypto.db")
+}
 
 // SetHistoryVisibility stores m.room.history_visibility.
 func (db *DB) SetHistoryVisibility(roomID, visibility string) error {

@@ -94,7 +94,7 @@ func (c *Client) ToggleReaction(ctx context.Context, roomID, targetID, key strin
 	}
 	content := &event.ReactionEventContent{}
 	content.RelatesTo = *(&event.RelatesTo{}).SetAnnotation(id.EventID(targetID), key)
-	resp, err := mx.SendMessageEvent(ctx, id.RoomID(roomID), event.EventReaction, content)
+	resp, err := c.dispatchSend(ctx, mx, roomID, event.EventReaction, content)
 	if err != nil {
 		return err
 	}

@@ -56,7 +56,7 @@ func (c *Client) UploadFile(ctx context.Context, roomID, path string) error {
 		Body:    name,
 		URL:     id.ContentURIString(uploaded.ContentURI.String()),
 	}
-	resp, err := mx.SendMessageEvent(ctx, id.RoomID(roomID), event.EventMessage, content)
+	resp, err := c.dispatchSend(ctx, mx, roomID, event.EventMessage, content)
 	if err != nil {
 		return err
 	}

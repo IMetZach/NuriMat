@@ -15,7 +15,7 @@ The password is prompted in the terminal. The access token and `device_id` are s
 
 - `GET /_matrix/client/v3/sync` with a filter: timeline limit 30, account data included, room members not lazy-loaded
 - The `next_batch` token is stored and sent as `since` on the next run
-- `m.room.name`, then `m.room.canonical_alias`, then the room id
+- `m.room.name`, then `m.room.canonical_alias`. A direct chat with neither uses the other member's display name, or their user id localpart. Anything else falls back to the room id
 - `m.room.member` for display names and the member sidebar
 - `m.direct` account data. Rooms in that map are direct messages. Every other joined room is a group chat until it is known to sit inside a space
 - `m.room.create` with `type: m.space` marks a space
@@ -26,7 +26,7 @@ The password is prompted in the terminal. The access token and `device_id` are s
 
 - `PUT /_matrix/client/v3/rooms/{roomId}/send/m.room.message/{txnId}` for `m.text`, `m.emote`, and `m.notice`
 - A composer line starting with `/me ` is `m.emote` without that prefix. `/notice ` is `m.notice`
-- `m.room.encrypted` is stored and shown as `[encrypted]`. It is not decrypted here
+- `m.room.encrypted` is decrypted when encryption is enabled. Until the room key arrives it is shown as `[encrypted]`
 
 ## Phase 1
 
@@ -52,4 +52,16 @@ The password is prompted in the terminal. The access token and `device_id` are s
 - `POST /_matrix/media/v3/upload` sends a local file as `m.image`, `m.audio`, `m.video`, or `m.file` (32MiB limit). Download writes the `mxc://` content under `~/.cache/nurimat/media/` and the line shows that path
 - `formatted_body` HTML keeps bold, italic, code, and quote. Other tags are dropped, including `mx-reply`
 - `m.call.invite` is one line, `incoming call (unsupported)`. Other `m.call.*` events are ignored
+
+## Phase 3
+
+- `m.room.encryption` marks the room. The status line and the room row show that it is encrypted. Sends in that room are `m.room.encrypted` (Megolm). Messages, reactions, and uploads take that path
+- `/sync` to-device events and device lists are handled by the Olm machine. Olm itself is mautrix's pure-Go implementation (`goolm`), built with `-tags goolm` and `CGO_ENABLED=0`
+- The Olm account is pickled with a random key stored in the state database (`nurimat.pickle`). It is not written to `config.toml`. Megolm sessions live in `crypto.db` beside `nurimat.db`, mode `0600`
+- Set up recovery in the palette creates secret storage, uploads the cross-signing keys, and creates a megolm key backup (`POST /_matrix/client/v3/room_keys/version`). The recovery key is shown on the status line until Hide recovery key. Unlock recovery restores the cross-signing keys and the backup
+- Room keys are withheld with `m.room_key.withheld` code `m.unverified` from devices below cross-signed trust-on-first-use
+- A decrypted message from a device below that trust is shown with an `untrusted` prefix. The message is not hidden
+- When the account's cross-signing master key differs from the first one stored, the status line says the cross-signing key changed
+- SAS verification is emoji and decimal only. Verify user, Accept verification, SAS matches, and SAS differs are palette commands. QR is not offered
+- `[features] encryption = false` skips the Olm machine. An encrypted room then refuses to send
 

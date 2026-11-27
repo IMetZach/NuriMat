@@ -64,7 +64,7 @@ func (c *Client) Send(ctx context.Context, roomID, raw string) error {
 		MsgType: event.MessageType(msgtype),
 		Body:    body,
 	}
-	resp, err := mx.SendMessageEvent(ctx, id.RoomID(roomID), event.EventMessage, content)
+	resp, err := c.dispatchSend(ctx, mx, roomID, event.EventMessage, content)
 	if err != nil {
 		return err
 	}
@@ -134,7 +134,7 @@ func (c *Client) SendRelation(ctx context.Context, roomID, raw string, rel Relat
 			content.RelatesTo.SetReplyTo(id.EventID(rel.ReplyTo))
 		}
 	}
-	resp, err := mx.SendMessageEvent(ctx, id.RoomID(roomID), event.EventMessage, content)
+	resp, err := c.dispatchSend(ctx, mx, roomID, event.EventMessage, content)
 	if err != nil {
 		return err
 	}

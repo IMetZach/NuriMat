@@ -54,6 +54,7 @@ func run() error {
 	defer db.Close()
 
 	client := matrix.New(db, logger, cfg.Account.DeviceName)
+	client.UseEncryption(cfg.Features.Encryption)
 	defer client.Stop()
 
 	p := tea.NewProgram(app.New(cfg, theme, client, logger), tea.WithAltScreen())

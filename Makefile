@@ -1,20 +1,22 @@
 APP := nurimat
 MODULE := gitlab.com/nurinet/nurimat
 CMD := ./cmd/nurimat
+export CGO_ENABLED := 0
+GO_TAGS := goolm
 
 .PHONY: build run test lint tidy clean
 
 build:
-	go build -o bin/$(APP) $(CMD)
+	go build -tags $(GO_TAGS) -o bin/$(APP) $(CMD)
 
 run: build
 	./bin/$(APP)
 
 test:
-	go test ./...
+	go test -tags $(GO_TAGS) ./...
 
 lint:
-	@command -v golangci-lint >/dev/null 2>&1 && golangci-lint run ./... || go vet ./...
+	@command -v golangci-lint >/dev/null 2>&1 && golangci-lint run ./... || go vet -tags $(GO_TAGS) ./...
 
 tidy:
 	go mod tidy

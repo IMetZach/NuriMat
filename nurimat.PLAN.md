@@ -279,13 +279,13 @@ The build order, file layout, and done criteria are in [PHASE-0.md](PHASE-0.md).
 - [x] VoIP events print “incoming call (unsupported)” and stop there
 
 ### Phase 3 – Encryption and verification
-- [ ] Megolm room encryption and decryption
-- [ ] Device keys and to-device messages
-- [ ] Cross-signing, secret storage, and key backup
-- [ ] SAS verification in the palette or a dedicated view
-- [ ] Withhold room keys from devices that are not cross-signed
-- [ ] Warn on cross-signing key changes
-- [ ] Encryption indicator on the status bar and on each room
+- [x] Megolm room encryption and decryption
+- [x] Device keys and to-device messages
+- [x] Cross-signing, secret storage, and key backup
+- [x] SAS verification in the palette or a dedicated view
+- [x] Withhold room keys from devices that are not cross-signed
+- [x] Warn on cross-signing key changes
+- [x] Encryption indicator on the status bar and on each room
 
 ### Phase 4 – Spaces, search, devices, SSO
 - [x] Spaces become servers in the left sidebar, each with a tree of joined channels. Those rooms leave the group-chat band.

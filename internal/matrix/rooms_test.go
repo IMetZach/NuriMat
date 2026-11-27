@@ -30,6 +30,31 @@ func TestAssignBandsAndRecency(t *testing.T) {
 	}
 }
 
+func TestWithDMNames(t *testing.T) {
+	rooms := []storage.Room{
+		{ID: "!dm:example.org", Name: "!dm:example.org", Direct: true},
+		{ID: "!named:example.org", Name: "Project", Direct: true},
+		{ID: "!group:example.org", Name: "!group:example.org"},
+	}
+	members := []storage.Member{
+		{RoomID: "!dm:example.org", UserID: "@me:example.org", DisplayName: "Me", Membership: "join"},
+		{RoomID: "!dm:example.org", UserID: "@ada:example.org", DisplayName: "Ada Lovelace", Membership: "join"},
+		{RoomID: "!dm:example.org", UserID: "@old:example.org", DisplayName: "Old", Membership: "leave"},
+		{RoomID: "!named:example.org", UserID: "@bea:example.org", DisplayName: "Bea", Membership: "join"},
+		{RoomID: "!group:example.org", UserID: "@cy:example.org", DisplayName: "Cy", Membership: "join"},
+	}
+	got := WithDMNames(rooms, "@me:example.org", members)
+	if got[0].Name != "Ada Lovelace" {
+		t.Fatalf("dm name %q", got[0].Name)
+	}
+	if got[1].Name != "Project" {
+		t.Fatalf("explicit name %q", got[1].Name)
+	}
+	if got[2].Name != "!group:example.org" {
+		t.Fatalf("group name %q", got[2].Name)
+	}
+}
+
 func TestSenderLabel(t *testing.T) {
 	if got := SenderLabel("Ada Lovelace", "@ada:example.org"); got != "Ada Lovelace" {
 		t.Fatal(got)

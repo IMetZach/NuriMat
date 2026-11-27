@@ -5,7 +5,8 @@
 - **Binary:** `nurimat` (display: NuriMat)
 - **Module:** `gitlab.com/nurinet/nurimat`
 - **Suite:** NuriNet
-- **Scope now:** Phase 1, specified in [nurimat.PLAN.md](nurimat.PLAN.md). Phase 0 is [PHASE-0.md](PHASE-0.md)
+- **Scope now:** Phase 3, specified in [nurimat.PLAN.md](nurimat.PLAN.md). Phase 0 is [PHASE-0.md](PHASE-0.md)
+- **Olm:** build and test with `CGO_ENABLED=0` and `-tags goolm` (see the Makefile). That selects mautrix's pure-Go Olm. Do not link libolm
 
 ## Conventions
 
@@ -33,7 +34,7 @@ themes/             built-in themes
 docs/spec.md        Client-Server calls this phase speaks
 ```
 
-Library names follow the NuriNet naming bible, section 8. Do not add `phaseN` files. Feature files in `internal/matrix` (`client.go`, `sync.go`, `rooms.go`, `messages.go`, `direct.go`, `presence.go`, `receipts.go`, `typing.go`, `history.go`, `backfill.go`, `membership.go`, `power.go`, `edits.go`, `replies.go`, `reactions.go`, `threads.go`, `unread.go`, `media.go`, `format.go`, `calls.go`) are named for the capability they own.
+Library names follow the NuriNet naming bible, section 8. Do not add `phaseN` files. Feature files in `internal/matrix` (`client.go`, `sync.go`, `rooms.go`, `messages.go`, `direct.go`, `presence.go`, `receipts.go`, `typing.go`, `history.go`, `backfill.go`, `membership.go`, `power.go`, `edits.go`, `replies.go`, `reactions.go`, `threads.go`, `unread.go`, `media.go`, `format.go`, `calls.go`, `crypto.go`) are named for the capability they own. The pickle key and `crypto.db` stay in the state directory, mode `0600`, and never in `config.toml`.
 
 ## Shared libraries
 

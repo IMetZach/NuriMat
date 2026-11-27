@@ -153,7 +153,7 @@ func (s Sidebar) Lines(folded map[string]bool) []Line {
 		lines = append(lines, Line{Kind: LineRoom, RoomID: room.ID, Text: "  " + RoomLabel(room)})
 	}
 	lines = append(lines, Line{Kind: LineGap})
-	lines = append(lines, Line{Kind: LineHeader, Text: "Group chats"})
+	lines = append(lines, Line{Kind: LineHeader, Text: "Group Chats"})
 	if len(s.Groups) == 0 {
 		lines = append(lines, Line{Kind: LineDim, Text: "  —"})
 	}

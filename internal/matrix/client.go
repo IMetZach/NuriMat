@@ -13,6 +13,8 @@ import (
 	"sync"
 
 	"maunium.net/go/mautrix"
+	"maunium.net/go/mautrix/crypto/cryptohelper"
+	"maunium.net/go/mautrix/crypto/verificationhelper"
 	"maunium.net/go/mautrix/id"
 
 	"gitlab.com/nurinet/nurimat/internal/storage"
@@ -55,6 +57,14 @@ type Client struct {
 	userID      string
 	typingUsers map[string][]string
 	events      chan UIEvent
+	encrypt     bool
+	crypto      *cryptohelper.CryptoHelper
+	verify      *verificationhelper.VerificationHelper
+	sasTxn      string
+	sasLine     string
+	askTxn      string
+	recovery    string
+	keyChanged  bool
 }
 
 // New builds a client. It does not connect.
@@ -70,7 +80,15 @@ func New(db *storage.DB, log *slog.Logger, deviceName string) *Client {
 		root:       ctx,
 		stop:       cancel,
 		events:     make(chan UIEvent, 32),
+		encrypt:    true,
 	}
+}
+
+// UseEncryption turns Megolm on or off before login. The default is on.
+func (c *Client) UseEncryption(on bool) {
+	c.mu.Lock()
+	c.encrypt = on
+	c.mu.Unlock()
 }
 
 // Events is the stream the UI waits on.
@@ -85,6 +103,7 @@ func (c *Client) DB() *storage.DB { return c.db }
 // Stop ends sync and in-flight requests.
 func (c *Client) Stop() {
 	c.stopSync()
+	c.closeCrypto()
 	if c.stop != nil {
 		c.stop()
 	}
@@ -103,14 +122,29 @@ func (c *Client) HasToken() bool {
 
 // StatusLine is the logged-in identity, or "not connected".
 func (c *Client) StatusLine() string {
+	c.mu.Lock()
+	sas := c.sasLine
+	recovery := c.recovery
+	changed := c.keyChanged
+	c.mu.Unlock()
 	sess, err := c.db.Session()
 	if err != nil || sess.AccessToken == "" || sess.UserID == "" {
 		return "not connected"
 	}
+	line := sess.UserID
 	if sess.DeviceID != "" {
-		return sess.UserID + " · " + sess.DeviceID
+		line += " · " + sess.DeviceID
 	}
-	return sess.UserID
+	if changed {
+		line += " · cross-signing key changed"
+	}
+	if sas != "" {
+		line += " · " + sas
+	}
+	if recovery != "" {
+		line += " · recovery key " + recovery
+	}
+	return line
 }
 
 // Rooms returns every stored room.
@@ -157,6 +191,7 @@ func ResolveHomeserver(ctx context.Context, configured, userID string) (string, 
 
 // Resume continues a stored session. An unknown token clears it and returns ErrNeedLogin.
 func (c *Client) Resume(ctx context.Context, configuredHS, configuredUser string) error {
+	c.closeCrypto()
 	sess, err := c.db.Session()
 	if err != nil {
 		return err
@@ -200,6 +235,7 @@ func (c *Client) Resume(ctx context.Context, configuredHS, configuredUser string
 	if who.DeviceID != "" {
 		device = who.DeviceID.String()
 	}
+	mx.DeviceID = id.DeviceID(device)
 	if err := c.db.SaveLogin(storage.Session{
 		Homeserver:  resolved,
 		UserID:      user,
@@ -209,6 +245,7 @@ func (c *Client) Resume(ctx context.Context, configuredHS, configuredUser string
 		return err
 	}
 	c.bind(mx, user)
+	c.prepareCrypto(ctx, mx)
 	c.armSync(mx)
 	c.emit(UIEvent{Kind: EventStatus, Text: c.StatusLine()})
 	c.logInfo("resumed", "user", user, "device", device, "homeserver", resolved)
@@ -218,6 +255,7 @@ func (c *Client) Resume(ctx context.Context, configuredHS, configuredUser string
 // Login performs password login and starts sync. The password is not stored.
 func (c *Client) Login(ctx context.Context, homeserver, userID, password string) error {
 	c.stopSync()
+	c.closeCrypto()
 	resolved, err := ResolveHomeserver(ctx, homeserver, userID)
 	if err != nil {
 		return err
@@ -263,6 +301,7 @@ func (c *Client) Login(ctx context.Context, homeserver, userID, password string)
 		return err
 	}
 	c.bind(mx, user)
+	c.prepareCrypto(ctx, mx)
 	c.armSync(mx)
 	c.emit(UIEvent{Kind: EventStatus, Text: c.StatusLine()})
 	c.logInfo("logged in", "user", user, "device", device, "homeserver", resolved)

@@ -2,7 +2,7 @@
 
 NuriMat is the Matrix client in the NuriNet suite. It is a terminal UI: a room list, the open chat, and the people in that room.
 
-This tree logs in with a password, syncs joined rooms, and sends plain text, emotes, and notices. The left sidebar keeps direct messages and multi-user chats together, then lists each Matrix space as a tree of joined channels and subspaces. The command palette can start a direct chat, create or join a room, invite, leave, forget, knock, kick, ban, redact, and load earlier history. Presence, typing, and read receipts are shown in the room. Images, files, audio, video, locations, and stickers show their text label. Edits replace a line, replies quote the parent, reactions show a count, and a thread opens as its own buffer. Unread counts and mentions show on the room list. Upload and download use a local path. Encryption comes later. The checklist is [nurimat.PLAN.md](nurimat.PLAN.md). The build order is [PHASE-0.md](PHASE-0.md). What this binary speaks today is [docs/spec.md](docs/spec.md).
+This tree logs in with a password, syncs joined rooms, and sends plain text, emotes, and notices. The left sidebar keeps direct messages and multi-user chats together, then lists each Matrix space as a tree of joined channels and subspaces. The command palette can start a direct chat, create or join a room, invite, leave, forget, knock, kick, ban, redact, and load earlier history. Presence, typing, and read receipts are shown in the room. Images, files, audio, video, locations, and stickers show their text label. Edits replace a line, replies quote the parent, reactions show a count, and a thread opens as its own buffer. Unread counts and mentions show on the room list. Upload and download use a local path. Encrypted rooms show `e2e` and are decrypted with Megolm. The palette sets up recovery, unlocks a recovery key, and compares SAS emoji. A message from a device that is not cross-signed is marked untrusted, and room keys are withheld from those devices. A changed cross-signing key is shown on the status line. The checklist is [nurimat.PLAN.md](nurimat.PLAN.md). The build order is [PHASE-0.md](PHASE-0.md). What this binary speaks today is [docs/spec.md](docs/spec.md).
 
 NuriMat is released under GPL-3.0-or-later. See [LICENSE](LICENSE).
 
@@ -13,11 +13,11 @@ make
 ./bin/nurimat
 ```
 
-`make test` runs the unit tests.
+`make test` runs the unit tests. `make` builds with `CGO_ENABLED=0` and `-tags goolm`, which is the pure-Go Olm. The pickle key and `crypto.db` stay in `~/.local/state/nurimat/`, mode `0600`.
 
 ## Config
 
-`~/.config/nurimat/config.toml`. A missing file still starts. Copy [configs/example.toml](configs/example.toml) when you want a homeserver and user id filled in. The password is asked in the terminal and is never written to that file. The access token lives in `~/.local/state/nurimat/nurimat.db`.
+`~/.config/nurimat/config.toml`. A missing file still starts. Copy [configs/example.toml](configs/example.toml) when you want a homeserver and user id filled in. The password is asked in the terminal and is never written to that file. The access token and the Olm pickle key live in `~/.local/state/nurimat/nurimat.db`.
 
 Themes load from `~/.config/nurimat/themes/`, then `~/.config/nuri/themes/`, then the built-in `monokai-neon` theme.
 

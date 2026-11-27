@@ -109,8 +109,61 @@ func Localpart(userID string) string {
 
 // RoomLabel is the name shown in the sidebar.
 func RoomLabel(room storage.Room) string {
-	if strings.TrimSpace(room.Name) != "" {
+	if explicitName(room) {
 		return room.Name
 	}
 	return room.ID
+}
+
+// WithDMNames fills a direct chat that has no m.room.name with the other
+// member's display name. The stored room id is only a placeholder.
+func WithDMNames(rooms []storage.Room, self string, members []storage.Member) []storage.Room {
+	best := map[string]int{}
+	names := map[string][]string{}
+	for _, mem := range members {
+		if mem.RoomID == "" || mem.UserID == "" || mem.UserID == self {
+			continue
+		}
+		rank := memberRank(mem.Membership)
+		prev, seen := best[mem.RoomID]
+		if seen && rank < prev {
+			continue
+		}
+		if seen && rank > prev {
+			names[mem.RoomID] = nil
+		}
+		best[mem.RoomID] = rank
+		names[mem.RoomID] = append(names[mem.RoomID], SenderLabel(mem.DisplayName, mem.UserID))
+	}
+	out := append([]storage.Room(nil), rooms...)
+	for i, room := range out {
+		if !room.Direct || explicitName(room) {
+			continue
+		}
+		peers := names[room.ID]
+		if len(peers) == 0 {
+			continue
+		}
+		sort.Strings(peers)
+		out[i].Name = strings.Join(peers, ", ")
+	}
+	return out
+}
+
+func explicitName(room storage.Room) bool {
+	name := strings.TrimSpace(room.Name)
+	return name != "" && name != room.ID
+}
+
+func memberRank(membership string) int {
+	switch membership {
+	case "join":
+		return 3
+	case "invite":
+		return 2
+	case "leave":
+		return 1
+	default:
+		return 0
+	}
 }

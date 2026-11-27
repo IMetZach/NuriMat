@@ -32,6 +32,7 @@ type Room struct {
 	HistoryVisibility string
 	Successor         string
 	PrevBatch         string
+	Encrypted         bool
 }
 
 // SpaceChild is one m.space.child link. Order is the sibling sort key.
@@ -176,7 +177,8 @@ CREATE TABLE IF NOT EXISTS rooms (
   space INTEGER NOT NULL DEFAULT 0,
   history_visibility TEXT NOT NULL DEFAULT 'shared',
   successor TEXT NOT NULL DEFAULT '',
-  prev_batch TEXT NOT NULL DEFAULT ''
+  prev_batch TEXT NOT NULL DEFAULT '',
+  encrypted INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS members (
@@ -289,6 +291,7 @@ func ensureRoomState(sq *sql.DB) error {
 		{"rooms", "history_visibility", `ALTER TABLE rooms ADD COLUMN history_visibility TEXT NOT NULL DEFAULT 'shared'`},
 		{"rooms", "successor", `ALTER TABLE rooms ADD COLUMN successor TEXT NOT NULL DEFAULT ''`},
 		{"rooms", "prev_batch", `ALTER TABLE rooms ADD COLUMN prev_batch TEXT NOT NULL DEFAULT ''`},
+		{"rooms", "encrypted", `ALTER TABLE rooms ADD COLUMN encrypted INTEGER NOT NULL DEFAULT 0`},
 		{"members", "joined_ts", `ALTER TABLE members ADD COLUMN joined_ts INTEGER NOT NULL DEFAULT 0`},
 	}
 	reset := false
@@ -424,6 +427,9 @@ func (db *DB) SaveLogin(s Session) error {
 		if _, err := tx.Exec(`DELETE FROM unread`); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(`DELETE FROM account_data WHERE type = 'nurimat.pickle'`); err != nil {
+			return err
+		}
 		syncToken, filterID = "", ""
 	}
 	_, err = tx.Exec(`UPDATE session SET homeserver = ?, user_id = ?, device_id = ?, access_token = ?, sync_token = ?, filter_id = ? WHERE id = 1`,
@@ -431,7 +437,13 @@ func (db *DB) SaveLogin(s Session) error {
 	if err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	if old.UserID != "" && s.UserID != "" && old.UserID != s.UserID {
+		_ = os.Remove(filepath.Join(filepath.Dir(db.path), "crypto.db"))
+	}
+	return nil
 }
 
 // ClearToken forgets the access token and keeps the device id.
@@ -562,7 +574,7 @@ func (db *DB) DeleteRoom(id string) error {
 
 // ListRooms returns every stored room.
 func (db *DB) ListRooms() ([]Room, error) {
-	rows, err := db.sql.Query(`SELECT id, name, last_activity, direct, space, history_visibility, successor, prev_batch FROM rooms`)
+	rows, err := db.sql.Query(`SELECT id, name, last_activity, direct, space, history_visibility, successor, prev_batch, encrypted FROM rooms`)
 	if err != nil {
 		return nil, err
 	}
@@ -582,18 +594,19 @@ func scanRoom(rows interface {
 	Scan(dest ...any) error
 }) (Room, error) {
 	var r Room
-	var direct, space int
-	if err := rows.Scan(&r.ID, &r.Name, &r.LastActivity, &direct, &space, &r.HistoryVisibility, &r.Successor, &r.PrevBatch); err != nil {
+	var direct, space, encrypted int
+	if err := rows.Scan(&r.ID, &r.Name, &r.LastActivity, &direct, &space, &r.HistoryVisibility, &r.Successor, &r.PrevBatch, &encrypted); err != nil {
 		return Room{}, err
 	}
 	r.Direct = direct != 0
 	r.Space = space != 0
+	r.Encrypted = encrypted != 0
 	return r, nil
 }
 
 // Room returns one stored room.
 func (db *DB) Room(id string) (Room, error) {
-	row := db.sql.QueryRow(`SELECT id, name, last_activity, direct, space, history_visibility, successor, prev_batch FROM rooms WHERE id = ?`, id)
+	row := db.sql.QueryRow(`SELECT id, name, last_activity, direct, space, history_visibility, successor, prev_batch, encrypted FROM rooms WHERE id = ?`, id)
 	return scanRoom(row)
 }
 
@@ -655,6 +668,24 @@ func (db *DB) UpsertMember(m Member) error {
 		ON CONFLICT(room_id, user_id) DO UPDATE SET display_name = excluded.display_name, membership = excluded.membership`,
 		m.RoomID, m.UserID, m.DisplayName, m.Membership)
 	return err
+}
+
+// ListMembers returns every stored membership, including invites and leaves.
+func (db *DB) ListMembers() ([]Member, error) {
+	rows, err := db.sql.Query(`SELECT room_id, user_id, display_name, membership FROM members`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Member
+	for rows.Next() {
+		var m Member
+		if err := rows.Scan(&m.RoomID, &m.UserID, &m.DisplayName, &m.Membership); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
 }
 
 // ListJoined returns members whose membership is join.
