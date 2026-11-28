@@ -5,7 +5,8 @@
 - **Binary:** `nurimat` (display: NuriMat)
 - **Module:** `gitlab.com/nurinet/nurimat`
 - **Suite:** NuriNet
-- **Scope now:** Phases 0–7 are in the client. Stdio MCP is [PHASE-7.md](PHASE-7.md). Phase 0 is [PHASE-0.md](PHASE-0.md)
+- **Plan:** [plans/NuriMat](https://github.com/IMetZach/NuriMeta/tree/main/plans/NuriMat) in NuriMeta. This repository keeps no plan or phase files. Check a box there when a feature lands
+- **Scope now:** Phases 0–7 are in the client. Stdio MCP is [PHASE-7.md](https://github.com/IMetZach/NuriMeta/blob/main/plans/NuriMat/PHASE-7.md). Phase 0 is [PHASE-0.md](https://github.com/IMetZach/NuriMeta/blob/main/plans/NuriMat/PHASE-0.md)
 - **Olm:** build and test with `CGO_ENABLED=0` and `-tags goolm` (see the Makefile). That selects mautrix's pure-Go Olm. Do not link libolm
 
 ## Conventions
