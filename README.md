@@ -56,7 +56,7 @@ See who is online, who is typing, and who has read the conversation.
 
 **For agents**
 
-An agent runs `nurimat --headless` when `[mcp] enabled` is true. That process speaks MCP on stdin and stdout: rooms, messages, members, and sending. The ordinary terminal launch never speaks MCP, even when that switch is on.
+An agent runs `nurimat --headless` when `[mcp] enabled` is true. That process speaks MCP on stdin and stdout: rooms, messages, members, and sending. The ordinary terminal launch never speaks MCP, even when that switch is on. Copy [configs/mcp.json](configs/mcp.json) to `.cursor/mcp.json` and set `command` to the `nurimat` binary. `[mcp] enabled` in `config.toml` has to be true. One process holds each state directory, so leave any other `nurimat --headless` stopped while the agent is connected.
 
 ## Supported spec
 

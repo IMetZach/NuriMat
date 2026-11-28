@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "nurimat": {
+      "command": "/path/to/nurimat",
+      "args": ["--headless"]
+    }
+  }
+}
