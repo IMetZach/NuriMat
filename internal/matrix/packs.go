@@ -8,7 +8,7 @@ import (
 
 	"maunium.net/go/mautrix/event"
 
-	"gitlab.com/nurinet/nurimat/internal/storage"
+	"github.com/IMetZach/NuriMat/internal/storage"
 )
 
 const accountDataUserEmotes = "im.ponies.user_emotes"

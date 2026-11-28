@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"gitlab.com/nurinet/nurimat/internal/command"
+	"github.com/IMetZach/NuriMat/internal/command"
 )
 
 func TestDefaultsWhenMissing(t *testing.T) {

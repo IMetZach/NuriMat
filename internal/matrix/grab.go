@@ -11,7 +11,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"gitlab.com/nurinet/nurimat/internal/storage"
+	"github.com/IMetZach/NuriMat/internal/storage"
 )
 
 var urlPattern = regexp.MustCompile(`(?i)\bhttps?://[^\s<>"']+`)

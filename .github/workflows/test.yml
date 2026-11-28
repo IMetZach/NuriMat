@@ -1,0 +1,72 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # mautrix's pure-Go Olm. libolm is never linked.
+  CGO_ENABLED: "0"
+  GOFLAGS: -tags=goolm
+
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "gofmt needed on:"; echo "$unformatted"; exit 1
+          fi
+      - name: go mod tidy
+        run: go mod tidy -diff
+      - run: go vet ./...
+      - run: go test -count=1 ./...
+
+  build:
+    name: build (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { package: "brew arm64", goos: darwin, goarch: arm64 }
+          - { package: "brew amd64", goos: darwin, goarch: amd64 }
+          - { package: "rpm x86_64, deb amd64", goos: linux, goarch: amd64 }
+          - { package: "deb arm64 (Raspberry Pi)", goos: linux, goarch: arm64 }
+          - { package: "deb armhf (Raspberry Pi)", goos: linux, goarch: arm, goarm: "6" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: build
+        env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          GOARM: ${{ matrix.goarm }}
+        run: |
+          go build -trimpath \
+            -ldflags "-X github.com/IMetZach/NuriMat/internal/app.version=$(cat VERSION)" \
+            -o "bin/nurimat-${GOOS}-${GOARCH}${GOARM:+v$GOARM}" ./cmd/nurimat
+          file bin/nurimat-*

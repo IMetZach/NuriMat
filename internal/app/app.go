@@ -8,19 +8,17 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"gitlab.com/nurinet/nurimat/internal/command"
-	"gitlab.com/nurinet/nurimat/internal/config"
-	"gitlab.com/nurinet/nurimat/internal/matrix"
-	"gitlab.com/nurinet/nurimat/internal/storage"
-	"gitlab.com/nurinet/nurimat/internal/ui"
+	"github.com/IMetZach/NuriMat/internal/command"
+	"github.com/IMetZach/NuriMat/internal/config"
+	"github.com/IMetZach/NuriMat/internal/matrix"
+	"github.com/IMetZach/NuriMat/internal/storage"
+	"github.com/IMetZach/NuriMat/internal/ui"
 )
 
 type focus int
@@ -1585,7 +1583,7 @@ func (m Model) aboutBox() string {
 	lines := []string{
 		"NuriMat",
 		Version(),
-		"https://gitlab.com/nurinet/nurimat",
+		"https://github.com/IMetZach/NuriMat",
 		"GPL-3.0-or-later",
 	}
 	return m.styles.Overlay.Render(strings.Join(lines, "\n"))
@@ -1638,21 +1636,4 @@ func roomTitles(rooms []storage.Room) []string {
 		out[i] = matrix.DisplayLabel(room)
 	}
 	return out
-}
-
-// BuiltinThemesDir finds the shipped themes directory.
-func BuiltinThemesDir() string {
-	candidates := []string{"themes", filepath.Join("..", "themes")}
-	if exe, err := os.Executable(); err == nil {
-		candidates = append([]string{
-			filepath.Join(filepath.Dir(exe), "themes"),
-			filepath.Join(filepath.Dir(exe), "..", "themes"),
-		}, candidates...)
-	}
-	for _, c := range candidates {
-		if st, err := os.Stat(c); err == nil && st.IsDir() {
-			return c
-		}
-	}
-	return "themes"
 }

@@ -9,7 +9,7 @@ import (
 
 	"github.com/sahilm/fuzzy"
 
-	"gitlab.com/nurinet/nurimat/internal/storage"
+	"github.com/IMetZach/NuriMat/internal/storage"
 )
 
 // DirectSet flattens an m.direct map into a set of room ids.

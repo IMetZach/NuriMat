@@ -3,7 +3,7 @@
 
 package matrix
 
-import "gitlab.com/nurinet/nurimat/internal/storage"
+import "github.com/IMetZach/NuriMat/internal/storage"
 
 // OnMainTimeline reports whether a message is shown in the room buffer.
 // Thread replies stay in the thread sub-buffer.

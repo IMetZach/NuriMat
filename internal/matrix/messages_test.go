@@ -3,7 +3,13 @@
 
 package matrix
 
-import "testing"
+import (
+	"context"
+	"path/filepath"
+	"testing"
+
+	"github.com/IMetZach/NuriMat/internal/storage"
+)
 
 func TestRenderLine(t *testing.T) {
 	if got := RenderLine("Ada", "hello", "m.text"); got != "Ada: hello" {
@@ -32,5 +38,21 @@ func TestOutgoing(t *testing.T) {
 	kind, body = Outgoing("/notice maintenance")
 	if kind != "m.notice" || body != "maintenance" {
 		t.Fatalf("%s %q", kind, body)
+	}
+}
+
+func TestUpgradedRoomRefusesSend(t *testing.T) {
+	db, err := storage.Open(filepath.Join(t.TempDir(), "nurimat.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	client := New(db, nil, "nurimat")
+	if err := db.SetSuccessor("!old:example.org", "!new:example.org"); err != nil {
+		t.Fatal(err)
+	}
+	err = client.Send(context.Background(), "!old:example.org", "hello")
+	if err == nil || err.Error() != "this room was upgraded to !new:example.org" {
+		t.Fatal(err)
 	}
 }

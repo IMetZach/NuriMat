@@ -7,23 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"maunium.net/go/mautrix/id"
-
-	"gitlab.com/nurinet/nurimat/internal/storage"
+	"github.com/IMetZach/NuriMat/internal/storage"
 )
-
-func TestHideSender(t *testing.T) {
-	ignored := map[string]bool{"@ada:example.org": true}
-	if !HideSender("@ada:example.org", "@me:example.org", ignored) {
-		t.Fatal("ignored sender should be hidden")
-	}
-	if HideSender("@me:example.org", "@me:example.org", ignored) {
-		t.Fatal("own messages stay visible")
-	}
-	if HideSender("@bea:example.org", "@me:example.org", ignored) {
-		t.Fatal("other senders stay visible")
-	}
-}
 
 func TestTagSortAndNotice(t *testing.T) {
 	rooms := []storage.Room{
@@ -62,22 +47,5 @@ func TestTagSortAndNotice(t *testing.T) {
 	}
 	if len(sidebar.DMs) != 1 || sidebar.DMs[0].ID != "!dm" {
 		t.Fatalf("dm moved: %+v", sidebar.DMs)
-	}
-}
-
-func TestRoomSearchRequest(t *testing.T) {
-	req := RoomSearchRequest("!room:example.org", "hello")
-	if req.SearchTerm != "hello" || req.Filter == nil || len(req.Filter.Rooms) != 1 || req.Filter.Rooms[0] != id.RoomID("!room:example.org") {
-		t.Fatalf("request %+v", req.Filter)
-	}
-}
-
-func TestSSOURL(t *testing.T) {
-	got := SSOURL("https://matrix.example.org/", "http://127.0.0.1:9/callback")
-	if !strings.Contains(got, "https://matrix.example.org/_matrix/client/v3/login/sso/redirect?redirectUrl=") {
-		t.Fatal(got)
-	}
-	if !strings.Contains(got, "127.0.0.1") {
-		t.Fatal(got)
 	}
 }

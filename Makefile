@@ -1,5 +1,7 @@
 APP := nurimat
-MODULE := gitlab.com/nurinet/nurimat
+MODULE := github.com/IMetZach/NuriMat
+VERSION := $(shell cat VERSION)
+LDFLAGS := -X $(MODULE)/internal/app.version=$(VERSION)
 CMD := ./cmd/nurimat
 export CGO_ENABLED := 0
 GO_TAGS := goolm
@@ -7,7 +9,7 @@ GO_TAGS := goolm
 .PHONY: build run test lint tidy clean
 
 build:
-	go build -tags $(GO_TAGS) -o bin/$(APP) $(CMD)
+	go build -tags $(GO_TAGS) -ldflags "$(LDFLAGS)" -o bin/$(APP) $(CMD)
 	cp VERSION bin/VERSION
 
 run: build
