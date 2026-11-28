@@ -1,4 +1,4 @@
-module gitlab.com/nurinet/nurimat
+module github.com/IMetZach/NuriMat
 
 go 1.27.4
 

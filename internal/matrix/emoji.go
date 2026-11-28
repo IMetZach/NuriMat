@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"gitlab.com/nurinet/nurimat/internal/storage"
+	"github.com/IMetZach/NuriMat/internal/storage"
 )
 
 // EmojiChoice is one row in the reaction search.

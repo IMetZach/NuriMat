@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"gitlab.com/nurinet/nurimat/internal/storage"
+	"github.com/IMetZach/NuriMat/internal/storage"
 )
 
 func TestExtractURLs(t *testing.T) {

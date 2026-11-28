@@ -103,7 +103,7 @@ The password is prompted in the terminal. The access token and `device_id` are s
 
 ## Phase 5
 
-- About in the palette reads `VERSION` and shows the name, version, `https://gitlab.com/nurinet/nurimat`, and `GPL-3.0-or-later`
+- About in the palette reads `VERSION` and shows the name, version, `https://github.com/IMetZach/NuriMat`, and `GPL-3.0-or-later`
 - `[keybindings.commands]` can bind any palette command. An empty value stays unbound
 - An encrypted room and a favourite each show `◆`. Cyan is encryption. Yellow is a favourite. `low` and `notice` stay words. The status line still says encrypted
 - React searches a curated Unicode list and image packs. Room state `m.room.image_pack` and `im.ponies.room_emotes`, account data `im.ponies.user_emotes`, and the room lists `m.image_pack.rooms` and `im.ponies.emote_rooms` supply the shortcodes. A sticker-only pack is skipped. A Unicode row sends the character. A pack row sends `:shortcode:`. The picture is not drawn

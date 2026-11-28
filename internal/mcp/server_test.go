@@ -14,9 +14,9 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"gitlab.com/nurinet/nurimat/internal/config"
-	"gitlab.com/nurinet/nurimat/internal/matrix"
-	"gitlab.com/nurinet/nurimat/internal/storage"
+	"github.com/IMetZach/NuriMat/internal/config"
+	"github.com/IMetZach/NuriMat/internal/matrix"
+	"github.com/IMetZach/NuriMat/internal/storage"
 )
 
 func TestHeadlessDisabled(t *testing.T) {

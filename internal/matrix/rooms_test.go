@@ -6,7 +6,7 @@ package matrix
 import (
 	"testing"
 
-	"gitlab.com/nurinet/nurimat/internal/storage"
+	"github.com/IMetZach/NuriMat/internal/storage"
 )
 
 func TestAssignBandsAndRecency(t *testing.T) {

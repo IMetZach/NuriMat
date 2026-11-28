@@ -12,10 +12,10 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
-	"gitlab.com/nurinet/nurimat/internal/command"
-	"gitlab.com/nurinet/nurimat/internal/matrix"
-	"gitlab.com/nurinet/nurimat/internal/storage"
-	"gitlab.com/nurinet/nurimat/internal/ui"
+	"github.com/IMetZach/NuriMat/internal/command"
+	"github.com/IMetZach/NuriMat/internal/matrix"
+	"github.com/IMetZach/NuriMat/internal/storage"
+	"github.com/IMetZach/NuriMat/internal/ui"
 )
 
 type typingPulse struct{}

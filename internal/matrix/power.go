@@ -6,7 +6,7 @@ package matrix
 import (
 	"maunium.net/go/mautrix/event"
 
-	"gitlab.com/nurinet/nurimat/internal/storage"
+	"github.com/IMetZach/NuriMat/internal/storage"
 )
 
 func (c *Client) applyPower(ev *event.Event) {
