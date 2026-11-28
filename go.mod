@@ -3,6 +3,7 @@ module gitlab.com/nurinet/nurimat
 go 1.26.11
 
 require (
+	github.com/IMetZach/LibNuri v0.0.0-20261128060134-9685b70bde5d
 	github.com/charmbracelet/bubbles v1.0.0
 	github.com/charmbracelet/bubbletea v1.3.10
 	github.com/charmbracelet/lipgloss v1.1.0
