@@ -7,6 +7,7 @@
 - **Suite:** NuriNet
 - **Plan:** [plans/NuriMat](https://github.com/IMetZach/NuriMeta/tree/main/plans/NuriMat) in NuriMeta. This repository keeps no plan or phase files. Check a box there when a feature lands
 - **Scope now:** Phases 0–7 are in the client. Stdio MCP is [PHASE-7.md](https://github.com/IMetZach/NuriMeta/blob/main/plans/NuriMat/PHASE-7.md). Phase 0 is [PHASE-0.md](https://github.com/IMetZach/NuriMeta/blob/main/plans/NuriMat/PHASE-0.md)
+- **Go version:** the `go` line in `go.mod` is the same in every NuriNet module (NuriX, LibNuri, NuriMat). Never bump it in this repository alone. The rule and the update procedure are in [conventions.md](https://github.com/IMetZach/NuriMeta/blob/main/docs/conventions.md#go-version)
 - **Olm:** build and test with `CGO_ENABLED=0` and `-tags goolm` (see the Makefile). That selects mautrix's pure-Go Olm. Do not link libolm
 
 ## Conventions
