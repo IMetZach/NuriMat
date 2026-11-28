@@ -54,6 +54,10 @@ Log in with a password, or with single sign-on when the homeserver offers it.
 
 See who is online, who is typing, and who has read the conversation.
 
+**For agents**
+
+An agent runs `nurimat --headless` when `[mcp] enabled` is true. That process speaks MCP on stdin and stdout: rooms, messages, members, and sending. The ordinary terminal launch never speaks MCP, even when that switch is on.
+
 ## Supported spec
 
 NuriMat targets the Client-Server API CLI profile, plus the optional modules a terminal client needs:
@@ -81,9 +85,9 @@ make
 
 ## Config
 
-`~/.config/nurimat/config.toml`. A missing file still starts. Copy [configs/example.toml](configs/example.toml) when you want a homeserver and user id filled in. The access token and the Olm pickle key live in `~/.local/state/nurimat/nurimat.db`.
+`~/.config/nurimat/config.toml`. A missing file still starts. Copy [configs/example.toml](configs/example.toml) when you want a homeserver and user id filled in. `--config` and `-c` select a different TOML file. The access token and the Olm pickle key live in `~/.local/state/nurimat/nurimat.db`. `[paths] state` and `[paths] cache` can point those directories somewhere else. One process holds each state directory.
 
-Themes load from `~/.config/nurimat/themes/`, then `~/.config/nuri/themes/`, then the built-in `monokai-neon` theme.
+Themes load from `themes/` beside the config file, then `~/.config/nuri/themes/`, then the built-in `monokai-neon` theme. The default config directory is `~/.config/nurimat/`.
 
 `[keybindings.commands]` lists every palette command. Leave a value empty to keep that command unbound. The version is read from `VERSION`. About shows the name, version, source, and license.
 

@@ -4,15 +4,45 @@
 package storage
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"syscall"
 
 	"gitlab.com/nurinet/nurimat/internal/config"
 )
 
-// EnsureDirs creates the XDG cache and state directories for nurimat.
+var (
+	stateDir string
+	cacheDir string
+)
+
+// UseDirs selects the state and cache directories for this process.
+// An empty value keeps the XDG directory.
+func UseDirs(state, cache string) {
+	stateDir = state
+	cacheDir = cache
+}
+
+// StateDir is the directory for the database, the log, and crypto.db.
+func StateDir() string {
+	if stateDir != "" {
+		return stateDir
+	}
+	return config.AppStateDir()
+}
+
+// CacheDir is the directory for downloaded media.
+func CacheDir() string {
+	if cacheDir != "" {
+		return cacheDir
+	}
+	return config.AppCacheDir()
+}
+
+// EnsureDirs creates the cache, state, and config directories.
 func EnsureDirs() error {
-	for _, dir := range []string{config.AppCacheDir(), config.AppStateDir(), config.AppConfigDir()} {
+	for _, dir := range []string{CacheDir(), StateDir(), config.AppConfigDir()} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}
@@ -22,10 +52,31 @@ func EnsureDirs() error {
 
 // LogPath is the slog file under the state directory.
 func LogPath() string {
-	return filepath.Join(config.AppStateDir(), "nurimat.log")
+	return filepath.Join(StateDir(), "nurimat.log")
 }
 
 // DBPath is the SQLite file under the state directory.
 func DBPath() string {
-	return filepath.Join(config.AppStateDir(), "nurimat.db")
+	return filepath.Join(StateDir(), "nurimat.db")
+}
+
+// Lock takes an exclusive lock on the state directory. A second process
+// that finds the lock gets an error that names the directory. Call the
+// returned function to release it.
+func Lock(dir string) (func(), error) {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(filepath.Join(dir, "nurimat.lock"), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		f.Close()
+		return nil, fmt.Errorf("state directory %s is in use", dir)
+	}
+	return func() {
+		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+		_ = f.Close()
+	}, nil
 }

@@ -84,6 +84,12 @@ receipts = true
 url_grabber = false
 
 [paths]
-# Empty uses $HOME/NuriNet/NuriMat. An empty messages path uses the url grabber path.
+# Empty url_grabber uses $HOME/NuriNet/NuriMat. An empty messages path uses the url grabber path.
+# Empty state and cache keep the XDG directories.
 url_grabber = ""
 messages = ""
+state = ""
+cache = ""
+
+[mcp]
+enabled = false

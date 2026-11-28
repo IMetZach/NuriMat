@@ -6,6 +6,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -41,8 +42,18 @@ func TestDefaultsWhenMissing(t *testing.T) {
 	if cfg.Features.URLGrabber {
 		t.Fatal("url grabber defaults on")
 	}
-	if cfg.Paths.URLGrabber != "" || cfg.Paths.Messages != "" {
+	if cfg.Paths.URLGrabber != "" || cfg.Paths.Messages != "" || cfg.Paths.State != "" || cfg.Paths.Cache != "" {
 		t.Fatalf("paths: %+v", cfg.Paths)
+	}
+	if cfg.MCP.Enabled {
+		t.Fatal("mcp defaults on")
+	}
+	state, err := cfg.StateDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state != AppStateDir() {
+		t.Fatalf("empty state path: %s", state)
 	}
 	if cfg.Keybindings.Commands["kick"] != "" || cfg.Keybindings.Commands["about"] != "" {
 		t.Fatalf("command chords should start empty: %+v", cfg.Keybindings.Commands)
@@ -90,6 +101,8 @@ func TestSaveOmitsPassword(t *testing.T) {
 	cfg.UI.ShowMembers = false
 	cfg.Paths.URLGrabber = "~/NuriNet/NuriMat"
 	cfg.Paths.Messages = "/tmp/nurimat-messages"
+	cfg.Paths.State = "/tmp/nurimat-state"
+	cfg.MCP.Enabled = true
 	cfg.Keybindings.Commands["kick"] = "ctrl+shift+k"
 	cfg.Keybindings.Commands["close-thread"] = "ctrl+shift+t"
 	if err := cfg.Save(); err != nil {
@@ -113,7 +126,49 @@ func TestSaveOmitsPassword(t *testing.T) {
 	if again.Keybindings.Commands["kick"] != "ctrl+shift+k" || again.Keybindings.Commands["close-thread"] != "ctrl+shift+t" || again.Keybindings.Commands["about"] != "" || again.Keybindings.Commands["save-message"] != "" {
 		t.Fatalf("command chords: %+v", again.Keybindings.Commands)
 	}
-	if again.Paths.URLGrabber != "~/NuriNet/NuriMat" || again.Paths.Messages != "/tmp/nurimat-messages" {
+	if again.Paths.URLGrabber != "~/NuriNet/NuriMat" || again.Paths.Messages != "/tmp/nurimat-messages" || again.Paths.State != "/tmp/nurimat-state" {
 		t.Fatalf("paths: %+v", again.Paths)
+	}
+	if !again.MCP.Enabled {
+		t.Fatal("mcp enabled did not round-trip")
+	}
+}
+
+func TestMissingMCPStaysOff(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.toml")
+	if err := os.WriteFile(path, []byte("[account]\nhomeserver = \"example.org\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.MCP.Enabled {
+		t.Fatal("missing mcp table enabled the server")
+	}
+	if cfg.Path != path || cfg.ConfigDir != dir {
+		t.Fatalf("config path: %s dir %s", cfg.Path, cfg.ConfigDir)
+	}
+}
+
+func TestStatePathIsUsed(t *testing.T) {
+	dir := t.TempDir()
+	state := filepath.Join(dir, "state")
+	path := filepath.Join(dir, "config.toml")
+	body := "[paths]\nstate = " + strconv.Quote(state) + "\n"
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := cfg.StateDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != state {
+		t.Fatalf("state dir: %s", got)
 	}
 }

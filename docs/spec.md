@@ -118,3 +118,14 @@ The password is prompted in the terminal. The access token and `device_id` are s
 - The status line adds `url grabber on` for the open room when grabbing is on
 - The quick switcher lists joined chats and omits space names. Channels inside a space stay listed
 
+## Local MCP
+
+MCP is local. It is not a Matrix endpoint.
+
+- `nurimat` with no `--headless` is the terminal UI. It does not speak MCP, even when `[mcp] enabled` is true
+- `nurimat --headless` with `[mcp] enabled = true` speaks MCP on stdin and stdout. Logs go to `nurimat.log` in the state directory
+- `nurimat --headless` with MCP disabled exits non-zero. The reason is on stderr. Stdout stays empty
+- `--config` and `-c` select the TOML file. The default is `~/.config/nurimat/config.toml`
+- `[paths] state` and `[paths] cache` override the XDG state and cache directories. Empty keeps the XDG path. A second process for the same state directory exits and names that directory
+- Tools: `status`, `list_rooms`, `list_messages`, `list_members`, `send_message`, `join_room`, `leave_room`, `login`. The login password is a tool argument and is not written to the TOML file
+

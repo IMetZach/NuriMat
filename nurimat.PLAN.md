@@ -318,6 +318,18 @@ The build order is in [PHASE-6.md](PHASE-6.md).
 - [x] One integration test, skipped unless `NURIMAT_INTEGRATION=1`
 - [x] `internal/config` and `internal/ui` stay free of nurimat-only types so they can move into a shared module later
 
+### Phase 7 – Stdio MCP
+
+The build order is in [PHASE-7.md](PHASE-7.md). Naming-bible section 11 is the rule.
+- [x] `[mcp] enabled` defaults to false. A missing table stays off
+- [x] `--headless` serves MCP on stdin and stdout. Logs stay in the state directory
+- [x] `--headless` with MCP disabled exits non-zero, and the reason goes to stderr
+- [x] A launch without `--headless` is the terminal UI and does not speak MCP
+- [x] `--config` and `-c` select the TOML file. The default stays `~/.config/nurimat/config.toml`
+- [x] `[paths] state` and `[paths] cache` override the XDG directories. Empty keeps the XDG path. `url_grabber` and `messages` stay as they are
+- [x] A second process exits if that state directory is already locked
+- [x] Tools: `status`, `list_rooms`, `list_messages`, `list_members`, `send_message`, `join_room`, `leave_room`, and `login`. The login password is not written to TOML
+
 ---
 
 ## 7. Command Palette
@@ -387,6 +399,11 @@ url_grabber = false
 [paths]
 url_grabber = ""
 messages = ""
+state = ""
+cache = ""
+
+[mcp]
+enabled = false
 ```
 
 Shared themes can live in `~/.config/nuri/themes/` and be referenced by any NuriNet app.
@@ -415,4 +432,4 @@ Shared themes can live in `~/.config/nuri/themes/` and be referenced by any Nuri
 
 ## Next steps
 
-Phase 6 is in the client. The order was [PHASE-6.md](PHASE-6.md). `docs/spec.md` lists the modules, and the README points at it. The integration test stays skipped unless `NURIMAT_INTEGRATION=1`. The command registry has unit tests. An edited line shows the new text with an edited mark. Replies drop the `>` fallback, reactions show a count, and thread replies stay in the thread. SSO, search, deleting a device, image packs, and the member search still need a homeserver before they are called done by hand.
+Phases 0–7 are in the client. An agent runs `nurimat --headless` when `[mcp] enabled` is true. The terminal launch never speaks MCP. SSO, search, deleting a device, image packs, member search, and the MCP tools still need a homeserver before they are called done by hand.

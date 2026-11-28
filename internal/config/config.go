@@ -22,6 +22,7 @@ type Config struct {
 	Account     Account     `koanf:"account"`
 	Features    Features    `koanf:"features"`
 	Paths       Paths       `koanf:"paths"`
+	MCP         MCP         `koanf:"mcp"`
 	ConfigDir   string      `koanf:"-"`
 	SharedDir   string      `koanf:"-"`
 	Path        string      `koanf:"-"`
@@ -69,11 +70,19 @@ type Features struct {
 	URLGrabber bool `koanf:"url_grabber"`
 }
 
-// Paths are directories for files NuriMat writes. Empty uses $HOME/NuriNet/NuriMat.
-// An empty Messages path uses the URL grabber path.
+// Paths are directories for files NuriMat writes. Empty URLGrabber uses
+// $HOME/NuriNet/NuriMat. An empty Messages path uses the URL grabber path.
+// Empty State and Cache keep the XDG directories.
 type Paths struct {
 	URLGrabber string `koanf:"url_grabber"`
 	Messages   string `koanf:"messages"`
+	State      string `koanf:"state"`
+	Cache      string `koanf:"cache"`
+}
+
+// MCP is the stdio server switch. It is off unless enabled is true.
+type MCP struct {
+	Enabled bool `koanf:"enabled"`
 }
 
 // Default returns phase 0 defaults.
@@ -157,13 +166,25 @@ func AppStateDir() string { return filepath.Join(XDGStateHome(), "nurimat") }
 // AppCacheDir is ~/.cache/nurimat.
 func AppCacheDir() string { return filepath.Join(XDGCacheHome(), "nurimat") }
 
-// Load reads config.toml. A missing file yields defaults.
+// Load reads ~/.config/nurimat/config.toml. A missing file yields defaults.
 func Load() (Config, error) {
-	cfg := Default()
-	cfg.ConfigDir = AppConfigDir()
-	cfg.SharedDir = SharedConfigDir()
-	cfg.Path = filepath.Join(cfg.ConfigDir, "config.toml")
+	return LoadFile("")
+}
 
+// LoadFile reads path. An empty path is ~/.config/nurimat/config.toml.
+// A missing file yields defaults. The directory of path is the app config
+// directory, so themes beside that file are found. Shared themes under
+// ~/.config/nuri/themes/ still load.
+func LoadFile(path string) (Config, error) {
+	cfg := Default()
+	cfg.SharedDir = SharedConfigDir()
+	cfg.Path = path
+	if strings.TrimSpace(path) == "" {
+		cfg.ConfigDir = AppConfigDir()
+		cfg.Path = filepath.Join(cfg.ConfigDir, "config.toml")
+	} else {
+		cfg.ConfigDir = filepath.Dir(path)
+	}
 	if _, err := os.Stat(cfg.Path); err == nil {
 		k := koanf.New(".")
 		if err := k.Load(file.Provider(cfg.Path), toml.Parser()); err != nil {
@@ -174,10 +195,57 @@ func Load() (Config, error) {
 		}
 	}
 	cfg.applyDefaults()
-	cfg.ConfigDir = AppConfigDir()
 	cfg.SharedDir = SharedConfigDir()
-	cfg.Path = filepath.Join(cfg.ConfigDir, "config.toml")
+	if strings.TrimSpace(path) == "" {
+		cfg.ConfigDir = AppConfigDir()
+		cfg.Path = filepath.Join(cfg.ConfigDir, "config.toml")
+	} else {
+		cfg.Path = path
+		cfg.ConfigDir = filepath.Dir(path)
+	}
 	return cfg, nil
+}
+
+// StateDir is the directory for the database, the log, and crypto.db.
+func (c Config) StateDir() (string, error) {
+	if strings.TrimSpace(c.Paths.State) == "" {
+		return AppStateDir(), nil
+	}
+	return ExpandPath(c.Paths.State)
+}
+
+// CacheDir is the directory for downloaded media.
+func (c Config) CacheDir() (string, error) {
+	if strings.TrimSpace(c.Paths.Cache) == "" {
+		return AppCacheDir(), nil
+	}
+	return ExpandPath(c.Paths.Cache)
+}
+
+// ExpandPath resolves ~ and a relative path against the home directory.
+func ExpandPath(path string) (string, error) {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return "", nil
+	}
+	if path == "~" || strings.HasPrefix(path, "~/") {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		if path == "~" {
+			return home, nil
+		}
+		return filepath.Clean(filepath.Join(home, path[2:])), nil
+	}
+	if filepath.IsAbs(path) {
+		return filepath.Clean(path), nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Clean(filepath.Join(home, path)), nil
 }
 
 func (c *Config) applyDefaults() {
@@ -267,8 +335,9 @@ func (c Config) Save() error {
 		c.Account.Homeserver, c.Account.UserID, c.Account.DeviceName)
 	fmt.Fprintf(&b, "[features]\nencryption = %t\ntyping = %t\nreceipts = %t\nurl_grabber = %t\n\n",
 		c.Features.Encryption, c.Features.Typing, c.Features.Receipts, c.Features.URLGrabber)
-	fmt.Fprintf(&b, "[paths]\nurl_grabber = %q\nmessages = %q\n",
-		c.Paths.URLGrabber, c.Paths.Messages)
+	fmt.Fprintf(&b, "[paths]\nurl_grabber = %q\nmessages = %q\nstate = %q\ncache = %q\n\n",
+		c.Paths.URLGrabber, c.Paths.Messages, c.Paths.State, c.Paths.Cache)
+	fmt.Fprintf(&b, "[mcp]\nenabled = %t\n", c.MCP.Enabled)
 	return os.WriteFile(c.Path, []byte(b.String()), 0o644)
 }
 

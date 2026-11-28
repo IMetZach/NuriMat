@@ -16,11 +16,20 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
-	"gitlab.com/nurinet/nurimat/internal/config"
 	"gitlab.com/nurinet/nurimat/internal/storage"
 )
 
 const maxMediaBytes = 32 << 20
+
+func (c *Client) mediaRoot() string {
+	c.mu.Lock()
+	dir := c.cacheDir
+	c.mu.Unlock()
+	if dir != "" {
+		return dir
+	}
+	return storage.CacheDir()
+}
 
 // UploadFile sends a local file as m.image, m.audio, m.video, or m.file and records its path.
 func (c *Client) UploadFile(ctx context.Context, roomID, path string) error {
@@ -118,7 +127,7 @@ func (c *Client) DownloadFile(ctx context.Context, roomID, eventID string) (stri
 		return "", err
 	}
 	defer resp.Body.Close()
-	dir := filepath.Join(config.AppCacheDir(), "media")
+	dir := filepath.Join(c.mediaRoot(), "media")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}

@@ -61,6 +61,7 @@ type Client struct {
 	urlGrabDefault bool
 	grabDir        string
 	messageDir     string
+	cacheDir       string
 	crypto         *cryptohelper.CryptoHelper
 	verify         *verificationhelper.VerificationHelper
 	sasTxn         string
@@ -95,6 +96,23 @@ func (c *Client) UseEncryption(on bool) {
 	c.encrypt = on
 	c.mu.Unlock()
 }
+
+// UseCacheDir sets the media cache directory. Empty keeps the XDG cache.
+func (c *Client) UseCacheDir(dir string) {
+	c.mu.Lock()
+	c.cacheDir = dir
+	c.mu.Unlock()
+}
+
+// Syncing reports whether a sync loop is running.
+func (c *Client) Syncing() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.syncCancel != nil
+}
+
+// Session returns the stored login, if any.
+func (c *Client) Session() (storage.Session, error) { return c.db.Session() }
 
 // Events is the stream the UI waits on.
 func (c *Client) Events() <-chan UIEvent { return c.events }

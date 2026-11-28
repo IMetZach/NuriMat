@@ -14,3 +14,4 @@
 - The README and the spec list the modules this client speaks.
 - An edited message shows the new text and is marked edited.
 - Leaving a direct chat removes it, including after a restart. Reload UI redraws the screen at the current terminal size.
+- `nurimat --headless` speaks MCP on stdin and stdout when `[mcp] enabled` is true. The terminal launch does not. `--config` and `-c` select the TOML file. `[paths] state` and `[paths] cache` override the XDG directories. The MCP library is `github.com/modelcontextprotocol/go-sdk` (Apache-2.0, with residual MIT).
