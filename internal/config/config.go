@@ -13,6 +13,8 @@ import (
 	"github.com/knadh/koanf/parsers/toml"
 	"github.com/knadh/koanf/providers/file"
 	"github.com/knadh/koanf/v2"
+
+	"github.com/IMetZach/LibNuri/xdg"
 )
 
 // Config is the nurimat application configuration. The password is never a field.
@@ -118,53 +120,17 @@ func Default() Config {
 	}
 }
 
-// XDGConfigHome returns $XDG_CONFIG_HOME or ~/.config.
-func XDGConfigHome() string {
-	if v := os.Getenv("XDG_CONFIG_HOME"); v != "" {
-		return v
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ".config"
-	}
-	return filepath.Join(home, ".config")
-}
-
-// XDGStateHome returns $XDG_STATE_HOME or ~/.local/state.
-func XDGStateHome() string {
-	if v := os.Getenv("XDG_STATE_HOME"); v != "" {
-		return v
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ".local/state"
-	}
-	return filepath.Join(home, ".local", "state")
-}
-
-// XDGCacheHome returns $XDG_CACHE_HOME or ~/.cache.
-func XDGCacheHome() string {
-	if v := os.Getenv("XDG_CACHE_HOME"); v != "" {
-		return v
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return ".cache"
-	}
-	return filepath.Join(home, ".cache")
-}
-
 // AppConfigDir is ~/.config/nurimat.
-func AppConfigDir() string { return filepath.Join(XDGConfigHome(), "nurimat") }
+func AppConfigDir() string { return xdg.ConfigDir("nurimat") }
 
 // SharedConfigDir is ~/.config/nuri.
-func SharedConfigDir() string { return filepath.Join(XDGConfigHome(), "nuri") }
+func SharedConfigDir() string { return xdg.SharedConfigDir() }
 
 // AppStateDir is ~/.local/state/nurimat.
-func AppStateDir() string { return filepath.Join(XDGStateHome(), "nurimat") }
+func AppStateDir() string { return xdg.StateDir("nurimat") }
 
 // AppCacheDir is ~/.cache/nurimat.
-func AppCacheDir() string { return filepath.Join(XDGCacheHome(), "nurimat") }
+func AppCacheDir() string { return xdg.CacheDir("nurimat") }
 
 // Load reads ~/.config/nurimat/config.toml. A missing file yields defaults.
 func Load() (Config, error) {
@@ -223,30 +189,7 @@ func (c Config) CacheDir() (string, error) {
 }
 
 // ExpandPath resolves ~ and a relative path against the home directory.
-func ExpandPath(path string) (string, error) {
-	path = strings.TrimSpace(path)
-	if path == "" {
-		return "", nil
-	}
-	if path == "~" || strings.HasPrefix(path, "~/") {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", err
-		}
-		if path == "~" {
-			return home, nil
-		}
-		return filepath.Clean(filepath.Join(home, path[2:])), nil
-	}
-	if filepath.IsAbs(path) {
-		return filepath.Clean(path), nil
-	}
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
-	}
-	return filepath.Clean(filepath.Join(home, path)), nil
-}
+func ExpandPath(path string) (string, error) { return xdg.ExpandPath(path) }
 
 func (c *Config) applyDefaults() {
 	if c.UI.Theme == "" {
@@ -362,11 +305,11 @@ func (c Config) commandIDsToSave() []string {
 	return append(ids, extra...)
 }
 
-// ThemeSearchPaths returns directories searched for theme files.
-func (c Config) ThemeSearchPaths(builtin string) []string {
+// ThemeSearchPaths returns directories searched for theme files before the
+// themes built into LibNuri.
+func (c Config) ThemeSearchPaths() []string {
 	return []string{
 		filepath.Join(c.ConfigDir, "themes"),
 		filepath.Join(c.SharedDir, "themes"),
-		builtin,
 	}
 }

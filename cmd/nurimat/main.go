@@ -14,13 +14,13 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 
-	"gitlab.com/nurinet/nurimat/internal/app"
-	"gitlab.com/nurinet/nurimat/internal/command"
-	"gitlab.com/nurinet/nurimat/internal/config"
-	"gitlab.com/nurinet/nurimat/internal/matrix"
-	"gitlab.com/nurinet/nurimat/internal/mcp"
-	"gitlab.com/nurinet/nurimat/internal/storage"
-	"gitlab.com/nurinet/nurimat/internal/ui"
+	"github.com/IMetZach/NuriMat/internal/app"
+	"github.com/IMetZach/NuriMat/internal/command"
+	"github.com/IMetZach/NuriMat/internal/config"
+	"github.com/IMetZach/NuriMat/internal/matrix"
+	"github.com/IMetZach/NuriMat/internal/mcp"
+	"github.com/IMetZach/NuriMat/internal/storage"
+	"github.com/IMetZach/NuriMat/internal/ui"
 )
 
 func main() {
@@ -75,7 +75,7 @@ func run(args []string) error {
 		defer logFile.Close()
 	}
 
-	theme, err := ui.LoadTheme(cfg.UI.Theme, cfg.ThemeSearchPaths(app.BuiltinThemesDir()))
+	theme, err := ui.LoadTheme(cfg.UI.Theme, cfg.ThemeSearchPaths())
 	if err != nil && logger != nil {
 		logger.Warn("theme", "err", err)
 	}
