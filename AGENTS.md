@@ -3,7 +3,7 @@
 ## Project
 
 - **Binary:** `nurimat` (display: NuriMat)
-- **Module:** `gitlab.com/nurinet/nurimat`
+- **Module:** `github.com/IMetZach/NuriMat`
 - **Suite:** NuriNet
 - **Plan:** [plans/NuriMat](https://github.com/IMetZach/NuriMeta/tree/main/plans/NuriMat) in NuriMeta. This repository keeps no plan or phase files. Check a box there when a feature lands
 - **Scope now:** Phases 0–7 are in the client. Stdio MCP is [PHASE-7.md](https://github.com/IMetZach/NuriMeta/blob/main/plans/NuriMat/PHASE-7.md). Phase 0 is [PHASE-0.md](https://github.com/IMetZach/NuriMeta/blob/main/plans/NuriMat/PHASE-0.md)
@@ -29,16 +29,15 @@ cmd/nurimat/        entrypoint
 internal/app/       Bubble Tea model, layout, keys
 internal/command/   aliases the LibNuri palette registry; this app registers commands and bindable ids
 internal/config/    XDG paths and TOML
-internal/ui/        theme and styles
+internal/ui/        styles; the theme type and loader come from LibNuri
 internal/matrix/    Client-Server client. One feature per file
 internal/mcp/       stdio MCP server
 internal/storage/   XDG paths and SQLite
-themes/             built-in themes
 docs/spec.md        Client-Server calls this phase speaks
 ```
 
-Library names follow the NuriNet naming bible, section 8. Do not add `phaseN` files. Feature files in `internal/matrix` (`client.go`, `sync.go`, `rooms.go`, `messages.go`, `direct.go`, `presence.go`, `receipts.go`, `typing.go`, `history.go`, `backfill.go`, `membership.go`, `power.go`, `edits.go`, `replies.go`, `reactions.go`, `threads.go`, `unread.go`, `media.go`, `format.go`, `calls.go`, `crypto.go`, `ignore.go`, `tags.go`, `search.go`, `devices.go`, `sso.go`, `mutual.go`, `report.go`, `packs.go`, `emoji.go`, `grab.go`, `save.go`) are named for the capability they own. `internal/mcp` is the stdio server (`github.com/modelcontextprotocol/go-sdk`, Apache-2.0 with residual MIT). The pickle key and `crypto.db` stay in the state directory, mode `0600`, and never in `config.toml`. The version is the root `VERSION` file, not a second hard-coded copy.
+Library names follow the NuriNet naming bible, section 8. Do not add `phaseN` files. Feature files in `internal/matrix` (`client.go`, `sync.go`, `rooms.go`, `messages.go`, `direct.go`, `presence.go`, `receipts.go`, `typing.go`, `history.go`, `backfill.go`, `membership.go`, `power.go`, `edits.go`, `replies.go`, `reactions.go`, `threads.go`, `unread.go`, `media.go`, `format.go`, `calls.go`, `crypto.go`, `ignore.go`, `tags.go`, `search.go`, `devices.go`, `sso.go`, `mutual.go`, `report.go`, `packs.go`, `emoji.go`, `grab.go`, `save.go`) are named for the capability they own. `internal/mcp` is the stdio server (`github.com/modelcontextprotocol/go-sdk`, Apache-2.0 with residual MIT). The pickle key and `crypto.db` stay in the state directory, mode `0600`, and never in `config.toml`. The version is the root `VERSION` file, not a second hard-coded copy. `make build` stamps it into the binary with `-ldflags -X`, and the binary falls back to reading the file.
 
 ## Shared libraries
 
-Shared packages live in LibNuri (`github.com/IMetZach/LibNuri`). The palette registry is already there. Protocol code stays in this repository.
+Shared packages live in LibNuri (`github.com/IMetZach/LibNuri`): the palette registry (`command`), the theme type and loader with the embedded `monokai-neon` palette (`theme`), and the XDG directory helpers (`xdg`). Protocol code stays in this repository.

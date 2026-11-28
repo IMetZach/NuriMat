@@ -56,13 +56,13 @@ make
 ./bin/nurimat
 ```
 
-`make test` runs the unit tests. A test that logs in and sends a message stays skipped unless `NURIMAT_INTEGRATION=1`, with `NURIMAT_HOMESERVER`, `NURIMAT_USER`, and `NURIMAT_PASSWORD` set. The password is an environment variable, not a file in the repo.
+`make test` runs the unit tests. GitHub Actions runs them on Linux and macOS for every push and pull request. A test that logs in and sends a message stays skipped unless `NURIMAT_INTEGRATION=1`, with `NURIMAT_HOMESERVER`, `NURIMAT_USER`, and `NURIMAT_PASSWORD` set. The password is an environment variable, not a file in the repo.
 
 Settings live in `~/.config/nurimat/config.toml`. Copy [configs/example.toml](configs/example.toml) when you want a homeserver and user id filled in. `--config` and `-c` select a different file. The access token stays in the state database, not in the config. One process holds each state directory.
 
-Themes load from `themes/` beside the config file, then `~/.config/nuri/themes/`, then the built-in monokai-neon theme.
+Themes load from `themes/` beside the config file, then `~/.config/nuri/themes/`, then the themes built into the binary. monokai-neon is built in.
 
-The version is read from `VERSION`. About shows the name, version, source, and license.
+The version comes from `VERSION`. `make build` stamps it into the binary, so an installed copy needs no file beside it. About shows the name, version, source, and license.
 
 ## For agents
 
