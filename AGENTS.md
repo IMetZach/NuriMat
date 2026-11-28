@@ -26,7 +26,7 @@
 ```
 cmd/nurimat/        entrypoint
 internal/app/       Bubble Tea model, layout, keys
-internal/command/   command registry and fuzzy filter
+internal/command/   aliases the LibNuri palette registry; this app registers commands and bindable ids
 internal/config/    XDG paths and TOML
 internal/ui/        theme and styles
 internal/matrix/    Client-Server client. One feature per file
@@ -40,4 +40,4 @@ Library names follow the NuriNet naming bible, section 8. Do not add `phaseN` fi
 
 ## Shared libraries
 
-Keep reusable helpers in `internal/` for now. Do not extract a shared module in phase 0.
+Shared packages live in LibNuri (`github.com/IMetZach/LibNuri`). The palette registry is already there. Protocol code stays in this repository.
