@@ -56,7 +56,7 @@ make
 ./bin/nurimat
 ```
 
-`make test` runs the unit tests. GitHub Actions runs them on Linux and macOS for every push and pull request. A test that logs in and sends a message stays skipped unless `NURIMAT_INTEGRATION=1`, with `NURIMAT_HOMESERVER`, `NURIMAT_USER`, and `NURIMAT_PASSWORD` set. The password is an environment variable, not a file in the repo.
+`make test` runs the unit tests. GitHub Actions runs them with `GOTOOLCHAIN=local` on Linux and macOS for every push and pull request, and rejects a patch-level `go` directive or a `toolchain` line. The `go` line in `go.mod` is major.minor only and matches every NuriNet module. A test that logs in and sends a message stays skipped unless `NURIMAT_INTEGRATION=1`, with `NURIMAT_HOMESERVER`, `NURIMAT_USER`, and `NURIMAT_PASSWORD` set. The password is an environment variable, not a file in the repo.
 
 Settings live in `~/.config/nurimat/config.toml`. Copy [configs/example.toml](configs/example.toml) when you want a homeserver and user id filled in. `--config` and `-c` select a different file. The access token stays in the state database, not in the config. One process holds each state directory.
 
