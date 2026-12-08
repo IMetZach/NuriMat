@@ -1,9 +1,9 @@
 module github.com/IMetZach/NuriMat
 
-go 1.27.4
+go 1.27
 
 require (
-	github.com/IMetZach/LibNuri v0.0.0-20261128200059-9d1b26bf2aea
+	github.com/IMetZach/LibNuri v0.0.0-20261208031823-3cafa0562582
 	github.com/charmbracelet/bubbles v1.0.0
 	github.com/charmbracelet/bubbletea v1.3.10
 	github.com/charmbracelet/lipgloss v1.1.0
