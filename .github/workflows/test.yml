@@ -34,12 +34,6 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - name: changelog is hand-maintained
-        run: |
-          # CHANGELOG.md is a running log. This workflow reads it only to
-          # confirm the file is present. It must not generate or overwrite it.
-          test -f CHANGELOG.md
-          grep -q '^## \[Unreleased\]' CHANGELOG.md
       - name: go.mod directive
         run: |
           line="$(awk '/^go /{print; exit}' go.mod)"

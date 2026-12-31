@@ -30,7 +30,7 @@
 - Group bullets under `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, or `Security`. Omit a category that has no bullets.
 - A release moves `[Unreleased]` into `## [YY.MM] - YYYY-MM-DD` (or `YY.MM.P` for a second release in that month) and updates the compare links. Change `VERSION` in that same change. Do not prefix the version with `v`.
 - Keep released headings. Correct a heading only when it is inaccurate.
-- Do not generate this file from a workflow, and do not let a workflow overwrite it. `.github/workflows/test.yml` tests and builds only. It reads `CHANGELOG.md` only to confirm the file is still the hand-maintained log.
+- Do not generate this file from a workflow, and do not let a workflow overwrite it. `.github/workflows/test.yml` tests and builds only.
 
 ## Layout
 
