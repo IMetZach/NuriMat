@@ -62,7 +62,7 @@ Settings live in `~/.config/nurimat/config.toml`. Copy [configs/example.toml](co
 
 Themes load from `themes/` beside the config file, then `~/.config/nuri/themes/`, then the themes built into the binary. monokai-neon is built in.
 
-The version comes from `VERSION`. `make build` stamps it into the binary, so an installed copy needs no file beside it. About shows the name, version, source, and license.
+The version comes from `VERSION`. `make build` stamps it into the binary, so an installed copy needs no file beside it. About shows the name, version, source, and license. Notable changes are in [CHANGELOG.md](CHANGELOG.md).
 
 ## For agents
 

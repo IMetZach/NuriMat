@@ -22,6 +22,16 @@
 - Default theme: `monokai-neon`
 - License: GPL-3.0-or-later. Every new Go file starts with the copyright and SPDX header
 
+## Changelog
+
+`CHANGELOG.md` is the running log of notable changes. It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/): `[Unreleased]` at the top, then one heading per version, newest first, with an ISO date and compare links at the bottom.
+
+- In the same change that a person would notice, add a bullet under the matching category in `[Unreleased]`. Do not wait for a release, and do not dump the git log.
+- Group bullets under `Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`, or `Security`. Omit a category that has no bullets.
+- A release moves `[Unreleased]` into `## [YY.MM] - YYYY-MM-DD` (or `YY.MM.P` for a second release in that month) and updates the compare links. Change `VERSION` in that same change. Do not prefix the version with `v`.
+- Keep released headings. Correct a heading only when it is inaccurate.
+- Do not generate this file from a workflow, and do not let a workflow overwrite it. `.github/workflows/test.yml` tests and builds only.
+
 ## Layout
 
 ```
